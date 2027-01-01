@@ -1,7 +1,7 @@
 # 0034. One tag-suggestion core for Scan and the editor, its memory derived from the history
 
-- Status: accepted (built for 0.12.0)
-- Recorded from: the owner's receipt decisions 39 to 49 and the approved tags mockup (GitHub
+- Status: accepted (built for 0.12.0; payee tag sets and their setting in 0.12.1)
+- Recorded from: the owner's receipt decisions 39 to 50 and the approved tags mockup (GitHub
   issue #1)
 
 ## Context
@@ -39,16 +39,17 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   word; amounts, fees and dates are unchanged.
 - **One function** (`store::read::tag_suggestions`, FFI `Store::suggest_tags`): note words, a
   scan's payee and the row kind (item, fee, tax, service) in; ranked tags out, each tag once with
-  its first reason, a closed code with its values: `TagName`, `LearnedPayee { payee, count }`,
-  `LearnedPayeeFee { payee, count }`, `SameItem { date }`, `Similar { note }`, `Store`. Kotlin
+  its first reason, a closed code with its values: `TagName`, `LearnedPayee { payee, count, set }`,
+  `LearnedPayeeFee { payee, count, set }`, `SameItem { date }`, `Similar { note }`, `Store`. Kotlin
   builds the sentence from `:ui:core` strings; Rust builds no English.
 - **Rules, in rank order:** the scan's payee is a part of past notes of the same class (their tags,
   most used first, the latest first on a tie, with the count); a part of the note is a part of a
   past note (the latest one's tags); every word of a tag's name is a word of the payee or the
   note (whole words, any case, a plural `s`, `es` or `ies` either way), or for a fee, tax or
   service row, the tag's name has a fee word (a tax word for a tax), the plainest name first; a
-  similar past part (Jaccard ≥ ½); the receipt's store name. A fee, tax or service row gets
-  exactly one tag: its learned payee tag, else the one tag whose name says the charge (exactly
+  similar past part (Jaccard ≥ ½); the receipt's store name. A fee, tax or service row gets its
+  learned payee tags (one tag, or a set: see "Payee tag sets"), else exactly one tag: the one tag
+  whose name says the charge (exactly
   "Fee"/"Fees", "Tax"/"VAT" or "Service Charge" first, then a name with that word, then the
   shortest, the most used, a name with the note's own word). `service` and `charge` alone never
   match ("Streaming Service"); only the phrase "service charge" does. The generic words (`Transfer`,
@@ -56,6 +57,27 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   every note before matching, so they never match a past note; they only pick the fee and tax tag
   names. A note with a fee, tax or service word, and every such row, is a charge: charges and
   items keep separate memories, so a fee learns per payee and never tags the amount row.
+- **Payee tag sets** (decision 50, 0.12.1): rule 1 follows a setting, a typed `PayeeTagMode`
+  passed into the core (FFI `suggest_tags(…, payee_mode)`), stored as the synced `app_state` key
+  `akon-money:payee-tag-mode:v1` (`usual`, `most-used`, `most-common-set`; anything else reads as
+  `usual`), chosen in Settings → Tags → "Suggested tags from a payee":
+  - **Usual tags** (the default): every tag on more than half of the payee's last 20 tagged
+    expenses (`USUAL_WINDOW`), at most 4 (`USUAL_MAX`), most used first, then the latest, then the
+    tag id; when no tag clears half, the one most used tag of the whole history. [A,B,X,Y] and
+    [A,B,Z,W] give [A,B]; five [A] and two [A,B] give [A]; one expense with three tags gives all
+    three.
+  - **Most used tag only**: the 0.12.0 rule, unchanged (every test written before decision 50
+    pins it, and a golden test pins one history's whole output).
+  - **Most common combination**: the exact tag set used most often for the payee, the latest on a
+    tie, its tags in the payee's ranking order.
+  A set of two or more tags carries `set: true` and, as `count`, how often the set was used (the
+  expenses of the window with every tag of it; the uses of the exact set); one tag carries
+  `set: false` and its own count. Kotlin says "you used these for Zed (7 times)" for a set and
+  "you used this…" for one tag. A fee, tax or service row follows the mode too: the one-tag rule
+  (M1) stays only for the tag-name match. Without a scan's payee (the editor, a receipt's item
+  rows), a set mode takes the first part of the note with a memory of the class as the payee, so
+  typing "Meralco" suggests Meralco's usual tags; "most used tag only" keeps 0.12.0's editor.
+  `limited` never cuts a leading set: the editor's limit of three returns a set of four whole.
 - **Memory = the tagged expenses** (decision 49): the index is derived from the expenses and their
   tags, nothing else: no table, no `app_state` key, no op and no `format_version` change. Sync
   carries the memory because it carries the expenses and their notes. Untagged expenses never
@@ -69,21 +91,25 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   from another connection (`PRAGMA data_version`); a settings or rate write keeps it, and
   `restore_db` clears it. The Edit form leaves the edited expense out. A test (`crates/store/tests/tag_suggestions.rs`) holds one
   suggestion under 5 ms with 10,000 expenses: 261 µs per suggestion and a 560 ms build in a debug
-  build, 35 µs and 50 ms in release, on the development machine.
+  build, 35 µs and 50 ms in release, on the development machine. In 0.12.1 the same test times each payee mode
+  on one build: 34 µs (usual tags), 33 µs (most used tag only) and 46 µs (most common
+  combination) per suggestion in release, 319, 318 and 427 µs in debug (`docs/facts.md` F-94).
 - **Scan review** (the mockup): suggested tags are dashed chips with "Suggested · <reason>" and a
   ✕ that dismisses them for the row; a tap accepts them (solid, with a ✕ that removes them). A
   row with a payee and no suggestion offers "＋ New tag: <payee>", which opens a sheet with the
   name prefilled and editable and a category; Create and use tags this row and the other item rows
   with the same payee (never a row added by hand). A tag is never created without that tap. The new
   tag takes the chosen category's color and is a transfer only when every tag of that category
-  is one (the Transfers category). A fee, tax or service row applies one suggested tag; an item
-  row one tag, or the tag set of one past expense (same item, similar, store). The info note about the notes is
+  is one (the Transfers category). A payee's set is applied whole on any row, as dashed chips
+  each with its own ✕ (which drops only that tag; the last one dismisses the suggestion) and one
+  reason line; otherwise a fee, tax or service row applies one suggested tag, an item row one tag
+  or the tag set of one past expense (same item, similar, store). The info note about the notes is
   gone (decision 44). A fee row is asked as a fee, a receipt's service charge as a service row.
 - **Editor** (Add expense, Edit): while the note is typed, after a 400 ms pause
   (`EditorConstants.SUGGEST_DEBOUNCE_MILLIS`), the best three suggestions go first in the
   existing "Tags · most used" row (the Edit form: after its chosen tags), as dashed chips marked
-  "Suggested". A suggestion is never picked for the user. Suggestions that stay suggested keep
-  their places while typing. The Edit form leaves the expense being edited out of the memory, so
+  "Suggested"; a payee's set goes first, whole. A suggestion is never picked for the user. Other
+  suggestions that stay suggested keep their places while typing. The Edit form leaves the expense being edited out of the memory, so
   a tag just removed does not come back as suggested.
 - **No model** (decision 46): "learns from the user" is this statistical memory of the user's own
   tagged expenses, kilobytes, on the device. Tiny language models (under 10 MiB) are not useful
@@ -93,7 +119,9 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   every tagged expense, oldest first, suggested from the ones before it, and prints aggregates
   only (top-1 and top-3 hit rates by row kind and by reason). It opens the file read-only. On the
   synthetic fixture: 1,911 rows, top-1 97.0 %, top-3 97.1 %; the fixture repeats its notes, so
-  these numbers say the replay works, not how good the suggestions are on real data.
+  these numbers say the replay works, not how good the suggestions are on real data. A third
+  argument picks the payee mode (`usual`, the default, `most-used` or `most-common-set`); on the
+  fixture all three give 97.1 % top-1 and top-3, the same as 0.12.0 there.
 
 ## Consequences
 
