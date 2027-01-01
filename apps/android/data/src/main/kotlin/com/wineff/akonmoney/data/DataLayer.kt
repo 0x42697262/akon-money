@@ -46,6 +46,7 @@ import com.wineff.akonmoney.data.sync.syncAfterLocalWrites
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
 import com.wineff.akonmoney.data.usual.UsuallyNextRepositoryImpl
+import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CsvExportRepository
@@ -144,7 +145,8 @@ class DataLayer internal constructor(
         }
     val csvExport: CsvExportRepository = csvExportImpl
     val debugLog: DebugLogRepository = log
-    val scans: ScanRepository = ScanRepositoryImpl(runner)
+    val scans: ScanRepository =
+        ScanRepositoryImpl(runner) { code, date -> currency.rateFor(code, date) is RateResolution.Resolved }
     val scanImages: ScanImages by lazy { AndroidScanImages(appContext, dispatcher, clock::millis) }
     val scanSettings: ScanSettingsRepository =
         ScanSettingsRepositoryImpl(runner) {

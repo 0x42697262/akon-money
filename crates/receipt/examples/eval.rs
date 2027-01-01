@@ -258,6 +258,8 @@ struct Totals {
     by_flag: Vec<(RowFlag, usize)>,
     lines: usize,
     accounted: usize,
+    /// Rows read in a currency other than the main one (every page here is in pesos).
+    foreign_rows: usize,
     expected_only_unchecked: usize,
     ambiguous: usize,
     vat_unsure: usize,
@@ -294,7 +296,14 @@ fn main() {
         .unwrap_or_else(|_| fail("AKON_RECEIPT_EVAL_TODAY is YYYY-MM-DD"));
     let labels_text = std::fs::read_to_string(&labels_path).unwrap_or_else(|_| fail("cannot read the labels file"));
     let labels: Value = serde_json::from_str(&labels_text).unwrap_or_else(|_| fail("the labels file is not JSON"));
-    let options = Options { today, exponent: 2, symbol: "₱".into() };
+    let options = Options {
+        today,
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+        day_rates: Vec::new(),
+    };
     let mut receipts: Vec<&Value> =
         labels["receipts"].as_array().unwrap_or_else(|| fail("the labels have no receipts")).iter().collect();
     receipts.sort_by_key(|receipt| text_of(&receipt["file"]));
@@ -358,6 +367,7 @@ fn main() {
         }
         totals.lines += parsed.lines.len();
         totals.accounted += usize::from(money_tokens(&page, 2).len() == parsed.rows.len() + parsed.lines.len());
+        totals.foreign_rows += parsed.rows.iter().filter(|row| row.currency.code != options.currency).count();
         totals.ambiguous += usize::from(parsed.problems.contains(&Problem::AmbiguousSigns));
         totals.vat_unsure += usize::from(parsed.vat == VatStatus::Unsure);
         let service = to_minor(&label["service_charge"]).filter(|minor| *minor != 0);
@@ -461,5 +471,6 @@ fn main() {
         ratio_of(totals.lines, count)
     );
     println!("| every amount accounted for (decision 33) | {}/{count} |", totals.accounted);
+    println!("| rows read in another currency (decision 53) | {} |", totals.foreign_rows);
     println!("| parse time, mean | {} µs |", totals.parse_micros / count.max(1) as u128);
 }

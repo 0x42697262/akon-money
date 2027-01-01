@@ -146,7 +146,7 @@ impl From<&store::currency::Currency> for CurrencyOut {
     }
 }
 
-#[derive(uniffi::Record)]
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
 pub struct RateNeedOut {
     pub from_code: String,
     pub rate_date: String,

@@ -69,6 +69,7 @@ class ReviewActions(
     val onEndSelection: () -> Unit = {},
     val onSelectAll: () -> Unit = {},
     val onSetTagForSelection: () -> Unit = {},
+    val onSetCurrencyForSelection: () -> Unit = {},
     val onSharedNote: (String) -> Unit = {},
     val onOpenSharedNote: () -> Unit = {},
     val onRemoveSharedNote: () -> Unit = {},
@@ -108,9 +109,7 @@ fun ReviewContent(
 private fun ReviewTopBar(state: ReviewState, actions: ReviewActions) {
     if (state.selecting) {
         TopAppBar(
-            title = {
-                Text(text = pluralStringResource(R.plurals.review_selected, state.selectedCount, state.selectedCount))
-            },
+            title = { Text(text = stringResource(R.string.review_title)) },
             navigationIcon = {
                 IconButton(onClick = actions.onEndSelection) {
                     Icon(AkonIcons.Close, contentDescription = stringResource(R.string.scan_close))
@@ -160,11 +159,19 @@ private fun ReviewList(
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
     ) {
         item(key = HEADER_KEY) { HeaderCard(state, actions) }
+        if (state.selecting) item(key = SELECTION_KEY) { SelectionBar(state, actions) }
         item(key = BANNERS_KEY) { Banners(state, actions) }
         if (state.rows.isEmpty()) item(key = EMPTY_KEY) { EmptyRows() }
         itemsIndexed(state.rows, key = { _, row -> row.id }) { _, row ->
             SwipeToDeleteBox(onDelete = { actions.row.onDelete(row.id) }, modifier = Modifier.animateItem()) {
-                ReviewRowItem(row, state.selecting, state.highlighted == row.id, actions.row)
+                val menu = (state.dialog as? ReviewDialog.CurrencyMenu)?.takeIf { it.rowId == row.id }
+                ReviewRowItem(
+                    row,
+                    state.selecting,
+                    state.highlighted == row.id,
+                    actions.row,
+                    menu?.let { state.currencyChoices },
+                )
             }
         }
         item(key = ADD_KEY) { AddRowFooter(actions) }
@@ -195,14 +202,9 @@ private fun HeaderCard(state: ReviewState, actions: ReviewActions) {
                 text = pluralStringResource(R.plurals.review_count, state.savedCount, state.savedCount, state.sumText),
                 style = MaterialTheme.typography.titleMedium,
             )
-            if (state.otherCurrencyCount > 0) {
+            state.mainTotalText?.let { total ->
                 Text(
-                    text =
-                    pluralStringResource(
-                        R.plurals.review_other_currency,
-                        state.otherCurrencyCount,
-                        state.otherCurrencyCount,
-                    ),
+                    text = stringResource(R.string.review_main_total, total),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -213,6 +215,32 @@ private fun HeaderCard(state: ReviewState, actions: ReviewActions) {
                 Spacer(modifier = Modifier.size(MaterialTheme.padding.small))
                 Text(text = stringResource(R.string.review_set_date))
             }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(state: ReviewState, actions: ReviewActions) {
+    Surface(
+        shape = BannerShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
+    ) {
+        Row(
+            modifier =
+            Modifier.padding(start = MaterialTheme.padding.medium, end = MaterialTheme.padding.small),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.review_selected, state.selectedCount, state.selectedCount),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = actions.onSetCurrencyForSelection,
+                enabled = state.selectedCount > 0,
+                modifier = Modifier.testTag(TestTags.SCAN_REVIEW_SELECT_CURRENCY),
+            ) { Text(text = stringResource(R.string.review_set_currency)) }
         }
     }
 }
@@ -420,6 +448,7 @@ private val REASON_TEXTS: Map<ScanLineReason, Int> =
         ScanLineReason.Repeated to R.string.review_reason_repeated,
         ScanLineReason.Waived to R.string.review_reason_waived,
         ScanLineReason.StatusBar to R.string.review_reason_status_bar,
+        ScanLineReason.Converted to R.string.review_reason_converted,
     )
 
 internal fun reasonText(reason: ScanLineReason): Int = REASON_TEXTS.getValue(reason)
@@ -468,12 +497,12 @@ private fun SaveBar(state: ReviewState, actions: ReviewActions) {
                 modifier = Modifier.fillMaxWidth().testTag(TestTags.SCAN_REVIEW_SAVE),
             ) {
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.review_save,
-                        state.savedCount,
-                        state.savedCount,
-                        state.sumText,
-                    ),
+                    text =
+                    if (state.severalCurrencies) {
+                        pluralStringResource(R.plurals.review_save_rows, state.savedCount, state.savedCount)
+                    } else {
+                        pluralStringResource(R.plurals.review_save, state.savedCount, state.savedCount, state.sumText)
+                    },
                 )
             }
         }
@@ -482,6 +511,7 @@ private fun SaveBar(state: ReviewState, actions: ReviewActions) {
 
 private const val HEADER_KEY = "header"
 private const val BANNERS_KEY = "banners"
+private const val SELECTION_KEY = "selection"
 private const val EMPTY_KEY = "empty"
 private const val ADD_KEY = "add"
 private const val NOT_USED_KEY = "not-used"

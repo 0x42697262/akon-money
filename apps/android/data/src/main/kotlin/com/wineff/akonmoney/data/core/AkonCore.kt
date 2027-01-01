@@ -4,9 +4,7 @@ import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.HttpSender
 import com.wineff.akonmoney.ffi.KeystoreSealer
-import com.wineff.akonmoney.ffi.OcrPageInput
 import com.wineff.akonmoney.ffi.ReceiptNoteOut
-import com.wineff.akonmoney.ffi.ReceiptParseOut
 import com.wineff.akonmoney.ffi.ReviewAmountInput
 import com.wineff.akonmoney.ffi.ReviewTotalsOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
@@ -24,13 +22,13 @@ import com.wineff.akonmoney.ffi.WhatIfRuleRecord
 import com.wineff.akonmoney.ffi.WhatIfRulesOut
 import com.wineff.akonmoney.ffi.convertAmount as ffiConvertAmount
 import com.wineff.akonmoney.ffi.currencies as ffiCurrencies
+import com.wineff.akonmoney.ffi.dollarCurrencies as ffiDollarCurrencies
 import com.wineff.akonmoney.ffi.evaluateAmount as ffiEvaluateAmount
 import com.wineff.akonmoney.ffi.evaluateLimit as ffiEvaluateLimit
 import com.wineff.akonmoney.ffi.inspectBackup as ffiInspectBackup
 import com.wineff.akonmoney.ffi.isKnownZone as ffiIsKnownZone
 import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
 import com.wineff.akonmoney.ffi.minorToLegacyMajor as ffiMinorToLegacyMajor
-import com.wineff.akonmoney.ffi.parseReceipt as ffiParseReceipt
 import com.wineff.akonmoney.ffi.payeeUsualWindow as ffiPayeeUsualWindow
 import com.wineff.akonmoney.ffi.receiptNote as ffiReceiptNote
 import com.wineff.akonmoney.ffi.receiptReviewTotals as ffiReceiptReviewTotals
@@ -80,8 +78,7 @@ internal interface AkonCore : AutoCloseable {
 
     fun syncClient(config: SyncConfig, sealer: KeystoreSealer, sender: HttpSender): SyncClientInterface? = null
 
-    fun parseReceipt(page: OcrPageInput, zoneId: String, currencyCode: String): ReceiptParseOut =
-        ffiParseReceipt(page, zoneId, currencyCode)
+    fun dollarCurrencies(): List<String> = ffiDollarCurrencies()
 
     fun receiptNote(sharedNote: String, rowNote: String): ReceiptNoteOut = ffiReceiptNote(sharedNote, rowNote)
 
@@ -92,8 +89,9 @@ internal interface AkonCore : AutoCloseable {
     fun receiptReviewTotals(
         rows: List<ReviewAmountInput>,
         currencyCode: String,
+        mainCode: String,
         printedTotalMinor: Long?,
-    ): ReviewTotalsOut = ffiReceiptReviewTotals(rows, currencyCode, printedTotalMinor)
+    ): ReviewTotalsOut = ffiReceiptReviewTotals(rows, currencyCode, mainCode, printedTotalMinor)
 }
 
 internal class FfiCore(path: String) : AkonCore {

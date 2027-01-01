@@ -5,6 +5,8 @@ const INVALID: ErrorCode = ErrorCode::AmountInvalid;
 const NOT_POSITIVE: ErrorCode = ErrorCode::AmountNotPositive;
 const DIVIDE_BY_ZERO: ErrorCode = ErrorCode::DivideByZero;
 const TOO_LARGE: ErrorCode = ErrorCode::AmountTooLarge;
+/// The most decimals an exact rate takes.
+pub const MAX_EXACT_RATE_DECIMALS: u32 = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Token {
@@ -218,6 +220,35 @@ pub fn convert(amount_minor: u64, from_exponent: u32, rate: &str, to_exponent: u
     u64::try_from(minor).map_err(|_| invalid(TOO_LARGE))
 }
 
+/// The shortest decimal rate (at most [`MAX_EXACT_RATE_DECIMALS`] decimals) that converts
+/// `amount_minor` to exactly `main_minor` (a scanned purchase's printed main amount, decision 53);
+/// `None` when none does.
+pub fn exact_rate(amount_minor: u64, from_exponent: u32, main_minor: u64, to_exponent: u32) -> Option<String> {
+    if amount_minor == 0 || main_minor == 0 {
+        return None;
+    }
+    let denominator = i128::from(amount_minor).checked_mul(DECIMAL_BASE.checked_pow(to_exponent)?)?;
+    (0..=MAX_EXACT_RATE_DECIMALS).find_map(|decimals| {
+        let scale = DECIMAL_BASE.checked_pow(from_exponent.checked_add(decimals)?)?;
+        let numerator = i128::from(main_minor).checked_mul(scale)?;
+        let rounded = numerator.checked_add(denominator.checked_div(2)?)?.checked_div(denominator)?;
+        let rate = decimal_text(rounded, decimals)?;
+        (convert(amount_minor, from_exponent, &rate, to_exponent).ok() == Some(main_minor)).then_some(rate)
+    })
+}
+
+/// `value` / 10^`decimals` as decimal text (`583`, 1 → `58.3`; `375`, 3 → `0.375`).
+fn decimal_text(value: i128, decimals: u32) -> Option<String> {
+    if value <= 0 {
+        return None;
+    }
+    let width = usize::try_from(decimals).ok()?.checked_add(1)?;
+    let digits = format!("{value:0width$}");
+    let split = digits.len().checked_sub(usize::try_from(decimals).ok()?)?;
+    let (whole, fraction) = (digits.get(..split)?, digits.get(split..)?);
+    Some(if fraction.is_empty() { whole.to_string() } else { format!("{whole}.{fraction}") })
+}
+
 pub fn evaluate_amount(expression: &str, exponent: u32) -> Result<u64, StoreError> {
     let minor = evaluate_minor(expression, exponent)?;
     if minor <= 0 {
@@ -247,7 +278,22 @@ fn evaluate_minor(expression: &str, exponent: u32) -> Result<i128, StoreError> {
 #[cfg(test)]
 mod tests {
     use crate::error::{ErrorCode, StoreError};
-    use crate::expression::{evaluate_amount, evaluate_limit};
+    use crate::expression::{convert, evaluate_amount, evaluate_limit, exact_rate};
+
+    #[test]
+    fn an_exact_rate_converts_the_amount_to_the_printed_main_amount() {
+        assert_eq!(exact_rate(1_549, 2, 89_900, 2).as_deref(), Some("58.0374"));
+        assert_eq!(exact_rate(1_000, 2, 58_000, 2).as_deref(), Some("58"));
+        assert_eq!(exact_rate(1_200, 0, 45_000, 2).as_deref(), Some("0.375"));
+        for (amount, from, main, to) in
+            [(1_549, 2, 89_900, 2), (1, 2, 123_456_789, 2), (999_999, 0, 7, 2), (3, 3, 1, 0)]
+        {
+            let rate = exact_rate(amount, from, main, to).unwrap();
+            assert_eq!(convert(amount, from, &rate, to).unwrap(), main, "{rate}");
+        }
+        assert_eq!(exact_rate(0, 2, 100, 2), None);
+        assert_eq!(exact_rate(100, 2, 0, 2), None);
+    }
 
     fn pesos(expression: &str) -> u64 {
         evaluate_amount(expression, 2).unwrap()

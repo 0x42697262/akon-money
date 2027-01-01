@@ -247,7 +247,11 @@ class AddViewModel(
     private suspend fun finish(value: Draft, minor: Long, rate: ExchangeRate?) {
         val draftTarget = target
         if (draftTarget != null) {
-            eventChannel.send(EditorEvent.DraftReturned(DraftResult(draftTarget, value.toSeed(), minor, rate)))
+            eventChannel.send(
+                EditorEvent.DraftReturned(
+                    DraftResult(draftTarget, value.toSeed(), minor, rate, rateTyped = rateTyped(value)),
+                ),
+            )
         } else {
             eventChannel.send(EditorEvent.Saved(expenses.create(expenseDraftOf(value, rate))))
         }

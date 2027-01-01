@@ -9,7 +9,14 @@ use receipt::parse::{Discount, LineReason, Problem, Row, RowFlag, RowKind, Total
 use receipt::{parse, OcrPage, Options, Parse};
 
 fn options() -> Options {
-    Options { today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), exponent: 2, symbol: "₱".into() }
+    Options {
+        today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(),
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+        day_rates: Vec::new(),
+    }
 }
 
 fn run(layout: &support::Layout) -> Parse {

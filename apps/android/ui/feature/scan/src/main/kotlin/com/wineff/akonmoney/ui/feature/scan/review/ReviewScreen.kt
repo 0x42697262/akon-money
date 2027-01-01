@@ -86,6 +86,7 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
     onEndSelection = viewModel::endSelection,
     onSelectAll = viewModel::selectAll,
     onSetTagForSelection = viewModel::openTagsForSelection,
+    onSetCurrencyForSelection = viewModel::openCurrencyForSelection,
     onSharedNote = viewModel::setSharedNote,
     onOpenSharedNote = viewModel::openSharedNote,
     onRemoveSharedNote = viewModel::removeSharedNote,
@@ -106,6 +107,13 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
         onSkip = viewModel::skipDuplicate,
         onKeep = viewModel::keepDuplicate,
         onDelete = viewModel::deleteRow,
+        onCurrency = viewModel::openCurrencyMenu,
+        menu =
+        CurrencyMenuActions(
+            onPick = viewModel::setCurrency,
+            onAll = viewModel::openAllCurrencies,
+            onDismiss = viewModel::dismissDialog,
+        ),
     ),
     onAddRow = viewModel::addRow,
     onAddLine = viewModel::addLine,
@@ -179,6 +187,9 @@ private fun messageText(resources: Resources, event: ReviewEvent.Message, locale
         ReviewMessage.RowUpdated -> resources.getString(R.string.review_row_updated)
 
         ReviewMessage.TagCreated -> resources.getString(R.string.review_tag_created, event.name.orEmpty())
+
+        ReviewMessage.CurrencySet ->
+            resources.getQuantityString(R.plurals.review_currency_set, event.count, event.count)
     }
 
 @Composable
@@ -236,7 +247,29 @@ private fun ReviewDialogs(state: ReviewState, viewModel: ReviewViewModel) {
 
         is ReviewDialog.NewTag -> NewTagDialog(dialog, state.categories, viewModel)
 
-        null -> Unit
+        is ReviewDialog.SelectionCurrency, is ReviewDialog.AllCurrencies -> CurrencyDialog(dialog, state, viewModel)
+
+        is ReviewDialog.CurrencyMenu, null -> Unit
+    }
+}
+
+@Composable
+private fun CurrencyDialog(dialog: ReviewDialog, state: ReviewState, viewModel: ReviewViewModel) {
+    when (dialog) {
+        is ReviewDialog.SelectionCurrency ->
+            AdaptiveSheet(onDismissRequest = viewModel::dismissDialog) {
+                SelectionCurrencyContent(
+                    dialog.rowIds.size,
+                    state.currencyChoices,
+                    viewModel::setCurrency,
+                    viewModel::openAllCurrencies,
+                )
+            }
+
+        is ReviewDialog.AllCurrencies ->
+            AllCurrenciesDialog(state.allCurrencies, viewModel::setCurrency, viewModel::dismissDialog)
+
+        else -> Unit
     }
 }
 

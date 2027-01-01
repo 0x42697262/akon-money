@@ -48,6 +48,17 @@ class ReviewTouchTargetTest {
     }
 
     @Test
+    fun `the amount opens its currency menu from a 48 dp target`() {
+        composeRule.setContent {
+            AkonTheme { ReviewContent(suggestionState(), ReviewActions(), SnackbarHostState()) }
+        }
+        composeRule
+            .onNodeWithTag(TestTags.SCAN_REVIEW_AMOUNT_PREFIX + 1L)
+            .assertWidthIsAtLeast(MinTouchTarget)
+            .assertHeightIsAtLeast(MinTouchTarget)
+    }
+
+    @Test
     fun `the tags of one past expense each have their own cross too`() {
         composeRule.setContent {
             AkonTheme {

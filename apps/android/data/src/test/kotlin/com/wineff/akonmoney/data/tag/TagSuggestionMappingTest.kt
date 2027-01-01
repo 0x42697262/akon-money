@@ -75,6 +75,7 @@ class TagSuggestionMappingTest {
                 confirmation = ReceiptConfirmationOut.TRANSFER,
                 payee = "MARIA SANTOS",
                 problems = emptyList(),
+                rateNeeds = emptyList(),
             )
         assertEquals("MARIA SANTOS", parsed.toDomain().payee)
     }

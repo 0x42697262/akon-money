@@ -252,7 +252,11 @@ class EditViewModel(
         val draftTarget = target
         if (draftTarget != null) {
             original.value = value
-            eventChannel.send(EditorEvent.DraftReturned(DraftResult(draftTarget, value.toSeed(), minor, rate)))
+            eventChannel.send(
+                EditorEvent.DraftReturned(
+                    DraftResult(draftTarget, value.toSeed(), minor, rate, rateTyped = rateTyped(value)),
+                ),
+            )
             return
         }
         val input = expenseDraftOf(value, rate)

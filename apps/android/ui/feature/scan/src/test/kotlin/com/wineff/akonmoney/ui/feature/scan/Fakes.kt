@@ -2,12 +2,15 @@ package com.wineff.akonmoney.ui.feature.scan
 
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.ScanAmount
 import com.wineff.akonmoney.domain.model.ScanCrop
+import com.wineff.akonmoney.domain.model.ScanCurrencySum
 import com.wineff.akonmoney.domain.model.ScanDuplicate
 import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
@@ -120,6 +123,7 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
     var suggestions: Map<String, List<TagSuggestion>> =
         mapOf("CHKN ADOBO · 2 × ₱195" to listOf(TagSuggestion(EATING_OUT.id, TagReason.SameItem(PAST_DATE))))
     val queries = mutableListOf<TagQuery>()
+    var recent: List<String> = listOf("USD", "EUR", "JPY")
 
     override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = parse
 
@@ -145,8 +149,35 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
         var sum = 0L
         same.forEach { sum += it.amountMinor }
         val difference = printedTotalMinor?.let { sum - it }
-        return ScanTotals(rows.size, sum, rows.size - same.size, difference, difference == 0L && same.size == rows.size)
+        val mains = rows.map { mainOf(it) }
+        val byCurrency =
+            rows.groupBy {
+                it.currencyCode
+            }.map { (code, group) -> ScanCurrencySum(code, group.sumOf { it.amountMinor }) }
+        return ScanTotals(
+            rows.size,
+            sum,
+            rows.size - same.size,
+            difference,
+            difference == 0L && same.size == rows.size,
+            byCurrency,
+            if (mains.all { it != null }) mains.sumOf { it ?: 0L } else null,
+            mains,
+        )
     }
+
+    private fun mainOf(row: ScanAmount): Long? {
+        if (row.currencyCode == PHP.code) return row.amountMinor
+        row.mainAmountMinor?.let { return it }
+        val rate = row.rate ?: return null
+        val exponent = ALL_CURRENCIES.first { it.code == row.currencyCode }.exponent
+        return java.math.BigDecimal(row.amountMinor).movePointLeft(exponent).multiply(java.math.BigDecimal(rate))
+            .movePointRight(PHP.exponent).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+    }
+
+    override fun dollarCodes(): List<String> = listOf("USD", "SGD", "AUD", "HKD", "CAD")
+
+    override suspend fun recentCurrencies(): List<String> = recent
 
     override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> {
         saveFailure?.let { throw it }
@@ -235,11 +266,37 @@ fun fakePreferences(): PreferencesRepository = object : PreferencesRepository by
     override fun preferences(): Flow<Preferences> = flowOf(Preferences())
 }
 
-fun fakeCurrency(): CurrencyRepository = object : CurrencyRepository by unused<CurrencyRepository>() {
-    override suspend fun currencies(): List<Currency> = listOf(PHP, USD)
+val JPY = Currency("JPY", "¥", 0, true)
+val EUR = Currency("EUR", "€", 2, true)
+val SGD = Currency("SGD", "S$", 2, true)
+val AUD = Currency("AUD", "A$", 2, true)
+val HKD = Currency("HKD", "HK$", 2, true)
+val CAD = Currency("CAD", "C$", 2, true)
+val ALL_CURRENCIES = listOf(PHP, USD, EUR, JPY, AUD, CAD, HKD, SGD)
+
+class FakeCurrency : CurrencyRepository by unused<CurrencyRepository>() {
+    var rates: Map<String, String> = mapOf("USD" to "58.15", "JPY" to "0.372", "EUR" to "63.10", "SGD" to "43.20")
+    val asked = mutableListOf<Pair<String, LocalDate>>()
+
+    override suspend fun currencies(): List<Currency> = ALL_CURRENCIES
 
     override fun mainCurrency(): Flow<Currency> = flowOf(PHP)
+
+    override suspend fun rateFor(currencyCode: String, date: LocalDate): RateResolution {
+        asked += currencyCode to date
+        if (currencyCode == PHP.code) return RateResolution.Same
+        val rate = rates[currencyCode] ?: return RateResolution.NeedsManualRate(null)
+        return RateResolution.Resolved(ExchangeRate(rate, RateOrigin.Ecb, date))
+    }
+
+    override suspend fun evaluateAmount(expression: String, currencyCode: String): Long {
+        val exponent = ALL_CURRENCIES.first { it.code == currencyCode }.exponent
+        return java.math.BigDecimal(expression).movePointRight(exponent)
+            .setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+    }
 }
+
+fun fakeCurrency(): CurrencyRepository = FakeCurrency()
 
 fun session(scope: CoroutineScope, scans: ScanRepository, settings: ScanSettingsRepository = FakeSettings()) =
     ScanSession(FakeImages(), scans, settings, { "PHP" }, QuietNotifications, scope) { 0L }

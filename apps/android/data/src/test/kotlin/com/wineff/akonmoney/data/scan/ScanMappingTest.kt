@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data.scan
 import com.wineff.akonmoney.data.preferences.PreferenceCodec
 import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.domain.model.ScanConfirmation
+import com.wineff.akonmoney.domain.model.ScanCurrencySource
 import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
 import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
@@ -13,6 +14,7 @@ import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.ffi.DuplicateMatchOut
 import com.wineff.akonmoney.ffi.ReceiptConfirmationOut
+import com.wineff.akonmoney.ffi.ReceiptCurrencySourceOut
 import com.wineff.akonmoney.ffi.ReceiptLineReasonOut
 import com.wineff.akonmoney.ffi.ReceiptProblemOut
 import com.wineff.akonmoney.ffi.ReceiptRowFlagOut
@@ -34,6 +36,10 @@ class ScanMappingTest {
         assertEquals(
             ScanConfirmation.entries,
             ReceiptConfirmationOut.entries.map { sameNamed<ScanConfirmation>(it) },
+        )
+        assertEquals(
+            ScanCurrencySource.entries,
+            ReceiptCurrencySourceOut.entries.map { sameNamed<ScanCurrencySource>(it) },
         )
     }
 

@@ -46,7 +46,26 @@ data class ReviewRowUi(
     val duplicate: DuplicateUi?,
     val noteShortened: Boolean,
     val selected: Boolean,
+    val conversion: RowConversion? = null,
+    val unsureDollar: Boolean = false,
+    val unsureInherited: Boolean = false,
+    val unsureMain: Boolean = false,
+    val unsureUnrated: Boolean = false,
 )
+
+@Immutable
+sealed interface RowConversion {
+    data class Exact(val mainText: String) : RowConversion
+
+    data class AtRate(val mainText: String, val rateDate: LocalDate?) : RowConversion
+
+    data class NoRate(val currencyCode: String) : RowConversion
+}
+
+enum class CurrencyChoiceKind { Found, Main, Recent, MostUsedDollar, Dollar, None }
+
+@Immutable
+data class CurrencyChoice(val code: String, val symbol: String, val kind: CurrencyChoiceKind, val selected: Boolean)
 
 @Immutable
 data class NotUsedLine(val index: Int, val label: String, val amountText: String, val reason: ScanLineReason)
@@ -71,6 +90,12 @@ sealed interface ReviewDialog {
     data class Tags(val rowIds: List<Long>) : ReviewDialog
 
     data class NewTag(val rowId: Long, val name: String, val category: String) : ReviewDialog
+
+    data class CurrencyMenu(val rowId: Long) : ReviewDialog
+
+    data class SelectionCurrency(val rowIds: List<Long>) : ReviewDialog
+
+    data class AllCurrencies(val rowIds: List<Long>) : ReviewDialog
 }
 
 @Immutable
@@ -81,7 +106,8 @@ data class ReviewState(
     val headerDate: LocalDate? = null,
     val savedCount: Int = 0,
     val sumText: String = "",
-    val otherCurrencyCount: Int = 0,
+    val severalCurrencies: Boolean = false,
+    val mainTotalText: String? = null,
     val reconciliation: Reconciliation? = null,
     val sharedNote: String = "",
     val sharedNoteOpen: Boolean = false,
@@ -102,6 +128,8 @@ data class ReviewState(
     val tagGroups: List<TagGroup> = emptyList(),
     val categories: List<String> = emptyList(),
     val picker: TagPickerState? = null,
+    val currencyChoices: List<CurrencyChoice> = emptyList(),
+    val allCurrencies: List<CurrencyChoice> = emptyList(),
 ) {
     val canSave: Boolean get() = savedCount > 0 && !saving
 }
@@ -115,6 +143,7 @@ enum class ReviewMessage {
     RowUpdated,
     LineAdded,
     TagCreated,
+    CurrencySet,
 }
 
 sealed interface ReviewEvent {

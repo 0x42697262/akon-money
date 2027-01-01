@@ -180,6 +180,33 @@ class DraftModeTest {
     }
 
     @Test
+    fun `a fetched or stored rate comes back as not typed`() = runTest(dispatcher) {
+        val viewModel = edit(ExpenseSeed("12", "USD", HEADER_DATE, LocalTime.NOON), ROW_THREE)
+        collecting(viewModel)
+        advanceUntilIdle()
+        viewModel.events.test {
+            viewModel.save()
+            assertEquals(false, assertIs<EditorEvent.DraftReturned>(awaitItem()).result.rateTyped)
+        }
+    }
+
+    @Test
+    fun `a rate typed in this editor comes back as typed`() = runTest(dispatcher) {
+        val viewModel = edit(ExpenseSeed("12", "USD", HEADER_DATE, LocalTime.NOON), ROW_THREE)
+        collecting(viewModel)
+        advanceUntilIdle()
+        viewModel.editRate(PHP, lastKnown = null, current = USD_RATE, amountMinor = 1_200)
+        viewModel.confirmManualRate("60")
+        advanceUntilIdle()
+        viewModel.events.test {
+            viewModel.save()
+            val returned = assertIs<EditorEvent.DraftReturned>(awaitItem()).result
+            assertEquals(ExchangeRate("60", RateOrigin.Manual, HEADER_DATE), returned.rate)
+            assertEquals(true, returned.rateTyped)
+        }
+    }
+
+    @Test
     fun `delete row in draft mode returns a deletion and writes nothing`() = runTest(dispatcher) {
         val viewModel = edit(ExpenseSeed("45", "PHP", HEADER_DATE, LocalTime.NOON), ROW_THREE)
         collecting(viewModel)

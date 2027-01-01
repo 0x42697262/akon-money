@@ -25,6 +25,7 @@
 )]
 
 mod confirm;
+pub mod currency;
 mod dates;
 pub mod input;
 mod keywords;
@@ -36,6 +37,7 @@ mod payee;
 pub mod review;
 mod rows;
 mod rules;
+mod settle;
 pub mod text;
 
 pub use input::{OcrLine, OcrPage, Point};

@@ -6,11 +6,15 @@ import com.wineff.akonmoney.data.expense.inputOf
 import com.wineff.akonmoney.data.tag.payeeTagMode
 import com.wineff.akonmoney.data.tag.toDomain
 import com.wineff.akonmoney.data.tag.toInput
+import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrPage
+import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.ScanAmount
 import com.wineff.akonmoney.domain.model.ScanConfirmation
+import com.wineff.akonmoney.domain.model.ScanCurrencySource
+import com.wineff.akonmoney.domain.model.ScanCurrencySum
 import com.wineff.akonmoney.domain.model.ScanDuplicate
 import com.wineff.akonmoney.domain.model.ScanDuplicateMatch
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
@@ -36,11 +40,31 @@ import com.wineff.akonmoney.ffi.ReviewAmountInput
 import java.time.LocalDate
 import java.time.LocalTime
 
-internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanRepository {
+internal class ScanRepositoryImpl(
+    private val runner: CoreRunner,
+    private val fetchRate: suspend (String, LocalDate) -> Boolean = { _, _ -> false },
+) : ScanRepository {
     private val sharedMax: Int by lazy { runner.onSession { core.receiptSharedNoteMaxChars() } }
+    private val dollars: List<String> by lazy { runner.onSession { core.dollarCurrencies() } }
 
-    override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse =
-        runner.call { core.parseReceipt(page.toInput(), zoneId(), currencyCode).toDomain() }
+    override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse {
+        val input = page.toInput()
+        val first = runner.call { store.readReceipt(input, zoneId()).toDomain(currencyCode) }
+        val fetched = first.rateNeeds.map { need -> fetched(need) }
+        if (fetched.none { it }) return first
+        return runner.call { store.readReceipt(input, zoneId()).toDomain(currencyCode) }
+    }
+
+    private suspend fun fetched(need: RateNeed): Boolean = try {
+        fetchRate(need.currencyCode, need.date)
+    } catch (_: DomainError) {
+        false
+    }
+
+    override fun dollarCodes(): List<String> = dollars
+
+    override suspend fun recentCurrencies(): List<String> =
+        runner.call { store.recentCurrencies(RECENT_CURRENCIES.toUInt()) }
 
     override suspend fun notes(sharedNote: String, rowNotes: List<String>): List<ScanNote> = runner.call {
         rowNotes.map { row -> core.receiptNote(sharedNote, row).let { ScanNote(it.text, it.shortened, it.fits) } }
@@ -81,8 +105,9 @@ internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanReposito
         runner.call {
             val out =
                 core.receiptReviewTotals(
-                    rows.map { ReviewAmountInput(it.amountMinor, it.currencyCode) },
+                    rows.map { ReviewAmountInput(it.amountMinor, it.currencyCode, it.rate, it.mainAmountMinor) },
                     currencyCode,
+                    store.mainCurrency().code,
                     printedTotalMinor,
                 )
             ScanTotals(
@@ -91,6 +116,9 @@ internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanReposito
                 otherCurrencyCount = out.otherCurrencyCount.toInt(),
                 differenceMinor = out.differenceMinor,
                 matchesTotal = out.matchesTotal,
+                byCurrency = out.byCurrency.map { ScanCurrencySum(it.currencyCode, it.sumMinor) },
+                mainMinor = out.mainMinor,
+                rowMainMinor = out.rowMainMinor,
             )
         }
 
@@ -105,7 +133,7 @@ internal fun OcrPage.toInput(): OcrPageInput = OcrPageInput(
     lines = lines.map { line -> OcrLineInput(line.text, line.score, line.corners.map { OcrPointInput(it.x, it.y) }) },
 )
 
-internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
+internal fun ReceiptParseOut.toDomain(mainCode: String = currencyCode): ScanParse = ScanParse(
     rows =
     rows.map { row ->
         ScanRow(
@@ -116,6 +144,11 @@ internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
             date = row.date?.let(::dateOrNull),
             included = row.included,
             flags = row.flags.map { sameNamed<ScanRowFlag>(it) },
+            currencyCode = row.currencyCode,
+            currencySource = sameNamed<ScanCurrencySource>(row.currencySource),
+            currencyUnsure = row.currencyUnsure,
+            mainAmountMinor = row.mainAmountMinor,
+            exactRate = row.exactRate,
         )
     },
     currencyCode = currencyCode,
@@ -130,12 +163,15 @@ internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
     problems = problems.map { sameNamed<ScanProblem>(it) },
     confirmation = confirmation?.let { sameNamed<ScanConfirmation>(it) },
     payee = payee?.takeIf { it.isNotBlank() },
+    mainCurrencyCode = mainCode,
+    rateNeeds = rateNeeds.mapNotNull { need -> dateOrNull(need.rateDate)?.let { RateNeed(need.fromCode, it) } },
 )
 
 private fun dateOrNull(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
 
 private const val WORD_SEPARATOR = '_'
 private const val SCAN_SUGGESTIONS = 8
+private const val RECENT_CURRENCIES = 3
 
 internal inline fun <reified T : Enum<T>> sameNamed(value: Enum<*>): T = enumValueOf<T>(
     value.name.split(WORD_SEPARATOR).joinToString("") { word ->

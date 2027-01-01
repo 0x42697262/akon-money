@@ -1298,6 +1298,7 @@ pub fn confirmations() -> Vec<Layout> {
         payment_named_transfer(),
         transfer_bank_named_fee(),
         transfer_you_sent_notification(),
+        currency_wallet_to_bank(),
     ]
 }
 
@@ -1375,5 +1376,218 @@ pub fn all() -> Vec<Layout> {
     .into_iter()
     .chain(confirmations())
     .chain(not_confirmations())
+    .chain(currencies())
     .collect()
+}
+
+/// The currency mockup's samples (decisions 53 and 54) and the rules around them.
+pub fn currencies() -> Vec<Layout> {
+    vec![
+        currency_mixed_list(),
+        currency_card_two_rows(),
+        currency_card_one_row(),
+        currency_prices_in(),
+        currency_bare_dollar(),
+        currency_none(),
+        currency_column_header(),
+        currency_total_marked(),
+        currency_yuan(),
+        currency_dollar_on_a_dollar_page(),
+        currency_yen_total(),
+        currency_statement_column(),
+        currency_statement_priced(),
+        currency_statement_both(),
+        currency_inherited_unsure(),
+        currency_yuan_decimals(),
+        currency_prices_in_jpy_decimals(),
+        currency_leading_words(),
+        currency_spaced_dollar(),
+        currency_three_decimals(),
+        currency_not_declared(),
+        currency_stray_signs(),
+        currency_yen_quantity(),
+    ]
+}
+
+/// Mockup "Mixed list": each row carries its own mark.
+pub fn currency_mixed_list() -> Layout {
+    Layout::new("currency-mixed-list")
+        .text("Dec 31, 2026")
+        .segments(&[left(LEFT, "Grab ₱"), right(RIGHT, "245.00")])
+        .item("Netflix USD", "15.49")
+        .item("Spotify", "PHP 149.00")
+        .item("Steam", "¥1,200")
+        .item("Hotel Paris", "118.00 EUR")
+}
+
+/// Mockup "Card: USD → ₱": the peso amount on the line below the dollar amount.
+pub fn currency_card_two_rows() -> Layout {
+    Layout::new("currency-card-two-rows").text("Dec 27, 2026").item("Netflix USD", "15.49").item("PHP", "899.00")
+}
+
+/// One purchase in two currencies on one row.
+pub fn currency_card_one_row() -> Layout {
+    Layout::new("currency-card-one-row")
+        .text("Dec 27, 2026")
+        .segments(&[left(LEFT, "Netflix"), right(RIGHT, "USD 15.49 · PHP 899.00")])
+}
+
+/// Mockup "USD wallet → bank": amount − fee = the total sent to the bank.
+pub fn currency_wallet_to_bank() -> Layout {
+    Layout::new("currency-wallet-to-bank")
+        .text("Transfer successful")
+        .item("Transfer amount", "$640.00 USD")
+        .item("Fee", "$6.40 USD")
+        .item("Total to bank", "$633.60 USD")
+        .item("Transaction ID", "7KX90211AB")
+        .item("Date", "Dec 30, 2026")
+}
+
+/// Mockup "Prices in SGD".
+pub fn currency_prices_in() -> Layout {
+    Layout::new("currency-prices-in")
+        .text("HAWKER STALL 12")
+        .text("Prices in SGD")
+        .text("Dec 24, 2026")
+        .item("Chicken rice", "5.50")
+        .item("Kopi", "1.80")
+}
+
+/// Mockup "Only \"$\"".
+pub fn currency_bare_dollar() -> Layout {
+    Layout::new("currency-bare-dollar").text("Dec 24, 2026").item("Burger", "$12.50").item("Fries", "$4.00")
+}
+
+/// Mockup "No currency".
+pub fn currency_none() -> Layout {
+    Layout::new("currency-none").text("Dec 30, 2026").item("Chicken Adobo", "390.00").item("Iced Tea", "85.00")
+}
+
+/// A column header names the page's currency.
+pub fn currency_column_header() -> Layout {
+    Layout::new("currency-column-header")
+        .segments(&[left(LEFT, "Date"), left(240.0, "Description"), right(RIGHT, "Amount (USD)")])
+        .item("12/20/2026 Uber", "23.10")
+        .item("12/21/2026 Cafe Latte", "5.25")
+}
+
+/// Every marked amount on the page uses one currency: the unmarked rows take it.
+pub fn currency_total_marked() -> Layout {
+    Layout::new("currency-total-marked")
+        .text("Dec 24, 2026")
+        .item("Laksa", "6.50")
+        .item("Teh tarik", "2.20")
+        .item("TOTAL", "S$8.70")
+}
+
+/// `¥` on a page that prints `元` is the yuan.
+pub fn currency_yuan() -> Layout {
+    Layout::new("currency-yuan")
+        .text("Dec 29, 2026")
+        .item("Dumplings", "¥38.00")
+        .item("Tea", "¥12.00")
+        .item("TOTAL 元", "50.00")
+}
+
+/// A bare `$` on a page that names a dollar is that dollar, and sure.
+pub fn currency_dollar_on_a_dollar_page() -> Layout {
+    Layout::new("currency-dollar-on-a-dollar-page")
+        .text("All prices in SGD")
+        .text("Dec 24, 2026")
+        .item("Burger", "$12.50")
+        .item("Fries", "4.00")
+}
+
+/// A yen receipt: whole numbers with their mark, and a total in the page's currency.
+pub fn currency_yen_total() -> Layout {
+    Layout::new("currency-yen-total")
+        .text("Dec 29, 2026")
+        .item("Ramen", "¥980")
+        .item("Gyoza", "¥420")
+        .item("TOTAL", "¥1,400")
+}
+
+/// A card statement: the foreign amount in the description, the peso amount unmarked in the
+/// amount column, and a peso row below (gate G1, H1).
+pub fn currency_statement_column() -> Layout {
+    Layout::new("currency-statement-column")
+        .text("Dec 27, 2026")
+        .item("NETFLIX.COM USD 15.49", "899.00")
+        .item("JOLLIBEE", "245.00")
+}
+
+/// The same with the foreign amount in its own column.
+pub fn currency_statement_priced() -> Layout {
+    Layout::new("currency-statement-priced")
+        .text("Dec 27, 2026")
+        .priced("NETFLIX.COM", "USD 15.49", "899.00")
+        .item("JOLLIBEE", "245.00")
+}
+
+/// The same with both amounts marked.
+pub fn currency_statement_both() -> Layout {
+    Layout::new("currency-statement-both")
+        .text("Dec 27, 2026")
+        .segments(&[left(LEFT, "NETFLIX.COM"), right(RIGHT, "USD 15.49 · PHP 899.00")])
+        .item("JOLLIBEE", "245.00")
+}
+
+/// A row that inherits the one marked currency on a page that also prints an unmarked total.
+pub fn currency_inherited_unsure() -> Layout {
+    Layout::new("currency-inherited-unsure")
+        .text("Dec 24, 2026")
+        .item("Laksa", "S$6.50")
+        .item("Teh tarik", "2.20")
+        .item("TOTAL", "8.70")
+}
+
+/// `¥` with cents and no yuan sign is the yuan (gate G1, M1).
+pub fn currency_yuan_decimals() -> Layout {
+    Layout::new("currency-yuan-decimals")
+        .text("Dec 29, 2026")
+        .item("Tea", "¥12.50")
+        .item("Cake", "¥8.00")
+        .item("TOTAL", "¥20.50")
+}
+
+/// A page in yen with an amount yen cannot hold.
+pub fn currency_prices_in_jpy_decimals() -> Layout {
+    Layout::new("currency-prices-in-jpy-decimals").text("Prices in JPY").text("Dec 29, 2026").item("Tea", "800.50")
+}
+
+/// Currency words and codes inside item names (gate G1, L1).
+pub fn currency_leading_words() -> Layout {
+    Layout::new("currency-leading-words")
+        .text("Dec 29, 2026")
+        .item("1 Pound Cake", "150.00")
+        .item("2 Dollar Socks", "99.00")
+        .item("TRY 2 FOR", "100.00")
+}
+
+/// OCR spacing between a dollar's prefix and its sign (gate G1, L2).
+pub fn currency_spaced_dollar() -> Layout {
+    Layout::new("currency-spaced-dollar").text("Dec 29, 2026").item("Taxi", "US $12.00").item("Lunch", "S $8.00")
+}
+
+/// A currency with three decimals (gate G1, L2).
+pub fn currency_three_decimals() -> Layout {
+    Layout::new("currency-three-decimals").text("Dec 29, 2026").item("Shawarma", "KWD 1.250").item("Juice", "KWD 0.375")
+}
+
+/// Lines that name a code without declaring the page's currency (gate G1, L2).
+pub fn currency_not_declared() -> Layout {
+    Layout::new("currency-not-declared").text("(RON)").text("DINE IN USD").text("Dec 29, 2026").item("Burger", "150.00")
+}
+
+/// Signs left beside a removed mark (gate G1, L2).
+pub fn currency_stray_signs() -> Layout {
+    Layout::new("currency-stray-signs")
+        .text("Dec 29, 2026")
+        .segments(&[left(LEFT, "Refund Amazon"), right(RIGHT, "-USD 12.00")])
+        .item("Refund", "(USD 12.00)")
+}
+
+/// A quantity row in yen: the unit price is in yen too (gate G1, L5).
+pub fn currency_yen_quantity() -> Layout {
+    Layout::new("currency-yen-quantity").text("Dec 29, 2026").priced("Gyoza", "¥600", "¥1,200")
 }

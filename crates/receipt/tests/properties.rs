@@ -8,7 +8,14 @@ use receipt::note::{compose, MAX_NOTE_CHARS};
 use receipt::{parse, OcrLine, OcrPage, Options, Point};
 
 fn options() -> Options {
-    Options { today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), exponent: 2, symbol: "₱".into() }
+    Options {
+        today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(),
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+        day_rates: Vec::new(),
+    }
 }
 
 fn coordinate() -> impl Strategy<Value = f64> {
@@ -85,7 +92,7 @@ proptest! {
         let expected = parsed
             .rows
             .iter()
-            .filter(|row| row.included)
+            .filter(|row| row.included && row.currency.code == parsed.currency)
             .try_fold(0_i64, |sum, row| sum.checked_add(row.amount_minor));
         prop_assert_eq!(parsed.reconciliation.rows_sum_minor, expected);
         prop_assert!(parsed.rows.iter().all(|row| row.amount_minor > 0));

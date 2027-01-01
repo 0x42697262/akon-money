@@ -277,6 +277,21 @@ impl Store {
         Ok(store::write::currency::main_currency(&conn)?.into())
     }
 
+    /// The currencies of the latest expenses other than the main one, newest first, at most
+    /// `limit` (the scan review's "Recent" currencies).
+    pub fn recent_currencies(&self, limit: u32) -> Result<Vec<String>, FfiError> {
+        let conn = self.conn()?;
+        let main = store::write::currency::main_currency(&conn)?.code;
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        Ok(store::read::currency::recent_currencies(&conn, main, limit)?)
+    }
+
+    /// The dollar the user saves most: a scan reads a bare "$" as it (decision 53).
+    pub fn most_used_dollar(&self) -> Result<String, FfiError> {
+        let conn = self.conn()?;
+        Ok(store::read::currency::most_used_dollar(&conn)?)
+    }
+
     pub fn remember_rate(&self, from_code: String, to_code: String, rate: RateInputRecord) -> Result<(), FfiError> {
         let conn = self.conn()?;
         Ok(store::write::currency::remember_rate(&conn, &from_code, &to_code, &rate.into(), now())?)

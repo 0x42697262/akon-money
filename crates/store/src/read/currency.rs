@@ -100,6 +100,62 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -
     Ok(needs.into_iter().map(|(rate_date, from_code)| RateNeed { from_code, rate_date }).collect())
 }
 
+/// The dollar the user saves most (a scan reads a bare `$` as it, decision 53): the most
+/// expenses, the latest on a tie; [`receipt::currency::DEFAULT_DOLLAR`] without any.
+pub fn most_used_dollar(conn: &Connection) -> Result<String, StoreError> {
+    let dollars = receipt::currency::DOLLARS;
+    let placeholders = vec!["?"; dollars.len()].join(", ");
+    let found: Option<String> = conn
+        .query_row(
+            &format!(
+                "SELECT currency_code FROM expenses WHERE currency_code IN ({placeholders})
+                 GROUP BY currency_code ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1"
+            ),
+            rusqlite::params_from_iter(dollars.iter()),
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.unwrap_or_else(|| receipt::currency::DEFAULT_DOLLAR.to_string()))
+}
+
+/// The currencies of the latest expenses other than `main_code`, newest first, at most `limit`
+/// (the scan review's "Recent" currencies, decision 54).
+pub fn recent_currencies(conn: &Connection, main_code: &str, limit: usize) -> Result<Vec<String>, StoreError> {
+    let mut statement = conn.prepare(
+        "SELECT currency_code FROM expenses WHERE currency_code <> ?1
+         GROUP BY currency_code ORDER BY MAX(id) DESC LIMIT ?2",
+    )?;
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = statement.query_map(params![code(main_code), limit], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+}
+
+/// The rate from `from_code` to `to_code` for `rate_date`: its own, else the latest stored in the
+/// [`DAY_RATE_WINDOW_DAYS`] days before (weekends and holidays have no reference rate). A scan
+/// checks a pair's implied rate against it (decision 53).
+pub fn day_rate(
+    conn: &Connection,
+    from_code: &str,
+    to_code: &str,
+    rate_date: &str,
+) -> Result<Option<StoredRate>, StoreError> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {RATE_COLUMNS} FROM exchange_rates
+                 WHERE from_code = ?1 AND to_code = ?2 AND rate_date <= ?3
+                   AND rate_date >= date(?3, '-' || ?4 || ' days')
+                 ORDER BY rate_date DESC, fetched_at DESC LIMIT 1"
+            ),
+            params![code(from_code), code(to_code), rate_date, DAY_RATE_WINDOW_DAYS],
+            row_to_rate,
+        )
+        .optional()?)
+}
+
+/// How many days back a day's rate may come from.
+pub const DAY_RATE_WINDOW_DAYS: u32 = 7;
+
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;
@@ -164,6 +220,52 @@ mod tests {
         )
         .unwrap();
         conn.last_insert_rowid()
+    }
+
+    fn insert_in(conn: &Connection, code: &str) {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                 main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+             VALUES (1000, ?1, 2, '', '2026-11-14', '2026-01-01', '2026-01-01', 58000, 'PHP', '58', 'manual', '2026-11-14')",
+            [code],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_most_used_dollar_counts_only_dollars_and_the_latest_wins_a_tie() {
+        let conn = mem();
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
+        for code in ["EUR", "EUR", "EUR", "SGD", "USD", "SGD"] {
+            insert_in(&conn, code);
+        }
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "SGD");
+        insert_in(&conn, "USD");
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
+    }
+
+    #[test]
+    fn the_rate_of_a_day_is_its_own_or_the_latest_in_the_week_before() {
+        let conn = mem();
+        remember(&conn, "USD", "PHP", "58.00", RateSource::Ecb, "2026-12-18");
+        remember(&conn, "USD", "PHP", "58.15", RateSource::Ecb, "2026-12-25");
+        let day =
+            |date: &str| crate::read::currency::day_rate(&conn, "USD", "PHP", date).unwrap().map(|rate| rate.rate);
+        assert_eq!(day("2026-12-25").as_deref(), Some("58.15"));
+        assert_eq!(day("2026-12-27").as_deref(), Some("58.15"), "a weekend takes the last rate");
+        assert_eq!(day("2026-12-24").as_deref(), Some("58.00"));
+        assert_eq!(day("2027-01-02").as_deref(), None, "more than a week old is no day rate");
+        assert_eq!(day("2026-12-10").as_deref(), None);
+    }
+
+    #[test]
+    fn recent_currencies_are_the_latest_other_than_the_main_one() {
+        let conn = mem();
+        assert!(crate::read::currency::recent_currencies(&conn, "PHP", 3).unwrap().is_empty());
+        for code in ["JPY", "EUR", "PHP", "USD", "EUR", "SGD"] {
+            insert_in(&conn, code);
+        }
+        assert_eq!(crate::read::currency::recent_currencies(&conn, "PHP", 3).unwrap(), ["SGD", "EUR", "USD"]);
     }
 
     #[test]

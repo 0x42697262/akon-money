@@ -16,6 +16,7 @@
 
 use chrono::{NaiveDate, NaiveTime};
 
+use crate::currency::{Mark, RowCurrency};
 use crate::dates;
 use crate::input::{clean, OcrPage};
 use crate::keywords::{classify, keyword_led, norm, Role, TOTAL_PRIORITY, VAT_AMOUNT_KEYWORDS, VAT_BASE_KEYWORDS};
@@ -64,6 +65,8 @@ enum Column {
 }
 const MILLI: u64 = 1_000;
 const MILLI_DIGITS: usize = 3;
+/// Signs a removed mark leaves at the end of a label (`Refund -USD 12.00`, `Refund (USD 12.00)`).
+const STRAY_SIGNS: &[char] = &['-', '(', ' '];
 /// Characters a label loses at both ends.
 pub(crate) const LABEL_TRIM: &[char] = &[' ', '|', ':'];
 /// Store-name candidates have at most this many digits (addresses, phone numbers and TINs more).
@@ -85,12 +88,36 @@ const CASH_KEYWORDS: &[&str] = &["CASH", "PAYMENTRECEIVED", "PAIDAMOUNT", "AMOUN
 const CHANGE_KEYWORDS: &[&str] = &["CHANGE", "CHANGEDUE", "CHANGEAMOUNT", "CHNGE"];
 const CURRENCY_MARKS: &[&str] = &["PHP", "₱"];
 
-/// What the caller knows: today's date in the device zone, and the currency the amounts are in.
+/// What the caller knows: today's date in the device zone, the main currency (its exponent and
+/// symbol read an unmarked amount), and the user's most used dollar (a bare `$`, decision 53).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     pub today: NaiveDate,
     pub exponent: u32,
     pub symbol: String,
+    /// The main currency's code.
+    pub currency: String,
+    /// The dollar the user saves most ([`crate::currency::DOLLARS`]).
+    pub dollar: String,
+    /// The store's rates to the main currency for the currencies and days the page needs
+    /// ([`Parse::rate_needs`]): a pair's unmarked side is its main amount only when the implied
+    /// rate is within [`crate::currency::PAIR_RATE_TOLERANCE_PERCENT`] of one of these.
+    pub day_rates: Vec<DayRate>,
+}
+
+/// A stored rate from a currency to the main currency on a day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DayRate {
+    pub code: String,
+    pub date: NaiveDate,
+    pub rate: String,
+}
+
+/// A currency and day whose rate would decide a pair (rule 2 of decision 53's evidence model).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RateNeed {
+    pub code: String,
+    pub date: NaiveDate,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +158,19 @@ pub struct Row {
     pub repaired: bool,
     /// Why the parser is unsure about the row; empty for a confident row.
     pub flags: Vec<RowFlag>,
+    /// The currency of `amount_minor` (decision 53): its own mark, the page's, or the main one.
+    pub currency: RowCurrency,
+    /// The same purchase printed in the main currency beside it ("USD 15.49 · PHP 899.00"): the
+    /// row's exact main amount, in the main currency's minor units.
+    pub main_minor: Option<i64>,
+    pub(crate) mark: Option<Mark>,
+    /// The foreign mark of a rejected pair on the same row: the amount is in that currency, as a
+    /// guess (decision 53, rule 2).
+    pub(crate) inherited: Option<Mark>,
+    /// A pair on its row had no rate to check it: the foreign amount stands as a guess (L10).
+    pub(crate) unrated: bool,
+    /// The printed amount had more decimals than the scan's minor units hold.
+    pub(crate) inexact: bool,
 }
 
 impl Row {
@@ -165,6 +205,9 @@ pub enum RowFlag {
     TransferFailed,
     /// A screen before sending (review, confirm, a form with the amount typed): nothing was sent yet.
     NotCompleted,
+    /// The amount has more decimals than its currency holds (`¥800.50` on a page in yen, `KWD 0.375`
+    /// read in a two-decimal main currency): check the amount and the currency (decision 53).
+    FractionNotHeld,
 }
 
 /// Where the total came from.
@@ -274,6 +317,9 @@ pub enum LineReason {
     Waived,
     /// A number in the phone's status bar at the top of a screenshot (a network speed).
     StatusBar,
+    /// The same purchase in the main currency, printed beside its foreign amount: that row's
+    /// exact main amount (decision 53).
+    Converted,
 }
 
 /// What a single-transaction confirmation records (decisions 34 and 38): sent money, or a
@@ -325,13 +371,31 @@ pub const FEE_NOTE: &str = "Fee";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub label: String,
+    /// In the page's currency ([`Parse::currency`]), signed as printed.
     pub amount_minor: i64,
     pub reason: LineReason,
+    /// The token as read, in the main currency's minor units (decision 33's accounting): the
+    /// amount before a page in another exponent rescales it.
+    pub printed_minor: i64,
+    /// The currency mark printed next to it (a total's or a unit price's mark is evidence,
+    /// decision 53).
+    pub(crate) mark: Option<Mark>,
+}
+
+impl Line {
+    pub(crate) fn new(label: String, amount_minor: i64, reason: LineReason) -> Self {
+        Self { label, amount_minor, reason, printed_minor: amount_minor, mark: None }
+    }
+
+    pub(crate) fn marked(label: String, amount_minor: i64, reason: LineReason, mark: Option<Mark>) -> Self {
+        Self { mark, ..Self::new(label, amount_minor, reason) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reconciliation {
-    /// The included rows' sum; `None` if it does not fit (checked arithmetic).
+    /// The included rows' sum in the page's currency (rows in another currency are never added
+    /// in); `None` if it does not fit (checked arithmetic).
     pub rows_sum_minor: Option<i64>,
     pub total_minor: Option<i64>,
     pub total_source: Option<TotalSource>,
@@ -369,6 +433,12 @@ pub struct Parse {
     /// A confirmation's payee or biller as printed (decision 39): never an account number, a
     /// reference number or a bank name; `None` when none is found or the page is not one.
     pub payee: Option<String>,
+    /// The page's currency (decision 53): the one it names, the one every marked amount uses, or
+    /// the main one. Totals, subtotals, charges and lines are in it.
+    pub currency: String,
+    /// The currencies and days whose stored rate would decide a pair on this page: the caller
+    /// parses again with them in [`Options::day_rates`].
+    pub rate_needs: Vec<RateNeed>,
 }
 
 /// The signed value of every money token on the page, in the order of the OCR lines: the same
@@ -389,6 +459,15 @@ pub(crate) struct Amount {
     right_x: f64,
     center_x: f64,
     credit: bool,
+    /// The currency mark printed right next to it.
+    pub(crate) mark: Option<Mark>,
+    /// Its main-currency amount printed beside it (decision 53).
+    pub(crate) main_minor: Option<i64>,
+    /// A rejected pair's foreign mark on the same row.
+    pub(crate) inherited: Option<Mark>,
+    /// A pair on its row had no rate to check it: this foreign amount stands, as a guess.
+    pub(crate) unrated: bool,
+    pub(crate) inexact: bool,
 }
 
 pub(crate) struct Info {
@@ -398,6 +477,8 @@ pub(crate) struct Info {
     pub(crate) pairs: Vec<(String, i64)>,
     pub(crate) repaired: bool,
     maybe_balance: bool,
+    /// A pair on this row gave an exact main amount: main-currency evidence (decision 53).
+    pub(crate) paired: bool,
     /// Tokens taken out of `amounts` before any rule runs, with why: a leading quantity printed
     /// like an amount, a balance column under its header. They become lines.
     pub(crate) set_aside: Vec<(String, i64, LineReason)>,
@@ -492,6 +573,9 @@ struct Item {
     /// A word made it unsure (a credit word, or a keyword with other words after it): the flag is
     /// cleared when the rows add up to the printed total only with it.
     word_flag: bool,
+    /// The mark of its unit price (`3 @ USD 4.99  14.97`): a quantity's amount is in its unit's
+    /// currency.
+    unit_mark: Option<Mark>,
 }
 
 impl Item {
@@ -578,7 +662,205 @@ fn is_credit_label(label: &str) -> bool {
         .any(|word| CREDIT_WORDS.iter().any(|credit| credit.eq_ignore_ascii_case(word)))
 }
 
-fn row_info(row: &VisualRow, exponent: u32) -> Info {
+/// The mark inside a token's own span (the money pattern takes a leading `₱` or `PHP`).
+fn inner_mark(text: &[char], start: usize, end: usize) -> Option<Mark> {
+    let inside = text.get(start..end).unwrap_or_default();
+    let digits = inside.iter().position(|ch| ch.is_ascii_digit() || *ch == '-' || *ch == '(').unwrap_or(0);
+    crate::currency::before(inside.get(..digits).unwrap_or_default()).map(|(mark, _)| mark)
+}
+
+/// The label text without a mark at its end; the mark, if any.
+fn strip_before(label: &str) -> (String, Option<Mark>) {
+    let text = chars(label);
+    match crate::currency::before(&text) {
+        Some((mark, len)) => {
+            let kept = slice(&text, 0, text.len().saturating_sub(len));
+            (kept.trim_end_matches(STRAY_SIGNS).to_string(), Some(mark))
+        }
+        None => (label.to_string(), None),
+    }
+}
+
+/// One purchase printed in two currencies on one row ("USD 15.49 · PHP 899.00", decision 53):
+/// the main-currency amount becomes the foreign amount's exact main amount and a
+/// [`LineReason::Converted`] line; the foreign amount keeps the name and takes the main amount's
+/// place in the amount column. An unmarked amount right of an amount with a named foreign
+/// currency is that main-currency side (a card statement's peso column), never a foreign amount,
+/// unless it is a multiple of it (a quantity row).
+fn pair_converted(
+    amounts: &mut Vec<Amount>,
+    pairs: &mut Vec<(String, i64)>,
+    set_aside: &mut Vec<(String, i64, LineReason)>,
+    main: &str,
+) -> bool {
+    let is_main = |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)) == Some(main);
+    let is_foreign = |amount: &Amount| amount.mark.is_some_and(|mark| mark.code(false) != Some(main));
+    let found = (1..amounts.len()).find_map(|second| {
+        let first = second.checked_sub(1)?;
+        let (one, two) = (amounts.get(first)?, amounts.get(second)?);
+        let positive = one.minor > 0 && two.minor > 0 && !one.credit && !two.credit;
+        match (is_foreign(one) && is_main(two), is_main(one) && is_foreign(two)) {
+            (true, _) if positive => Some((first, second)),
+            (_, true) if positive => Some((second, first)),
+            _ => None,
+        }
+    });
+    let Some((foreign, main_at)) = found else { return false };
+    merge_pair(amounts, pairs, set_aside, (foreign, main_at), true);
+    true
+}
+
+/// Makes the amount at `main_at` a [`LineReason::Converted`] line ("Same amount in your main
+/// currency") and the foreign amount takes its place in the amount column. With `exact` it is the
+/// foreign amount's exact main amount; without, the pair had no rate to check it (decision 53,
+/// L10): the foreign amount stands, unsure, and the main amount is only offered as Not used.
+fn merge_pair(
+    amounts: &mut Vec<Amount>,
+    pairs: &mut Vec<(String, i64)>,
+    set_aside: &mut Vec<(String, i64, LineReason)>,
+    (foreign, main_at): (usize, usize),
+    exact: bool,
+) {
+    let (Some(main_amount), Some(main_pair)) = (amounts.get(main_at), pairs.get(main_at)) else { return };
+    let (main_minor, main_right, main_center) = (main_amount.minor, main_amount.right_x, main_amount.center_x);
+    let main_label = main_pair.0.clone();
+    if let Some(amount) = amounts.get_mut(foreign) {
+        if exact {
+            amount.main_minor = Some(main_minor);
+        } else {
+            amount.unrated = true;
+        }
+        if main_right > amount.right_x {
+            amount.right_x = main_right;
+            amount.center_x = main_center;
+        }
+    }
+    let mut label = String::new();
+    if let Some(pair) = pairs.get_mut(foreign) {
+        if !has_word(&pair.0) && has_word(&main_label) {
+            pair.0 = main_label;
+        }
+        label = collapse(&pair.0);
+    }
+    amounts.remove(main_at);
+    pairs.remove(main_at);
+    set_aside.push((label, main_minor, LineReason::Converted));
+}
+
+/// Rule 2 of decision 53 (rules v2): an unmarked amount right of the one amount with a named
+/// foreign currency on its row, not a multiple of it (a quantity), not equal to a foreign-marked
+/// amount elsewhere (a total) nor to their sum, is a pair candidate. With the store's rate for
+/// that currency on the row's day within [`crate::currency::PAIR_RATE_TOLERANCE_PERCENT`] it is
+/// the purchase's main amount (accepted: one foreign row with an exact main amount); with a rate
+/// that disagrees, the unmarked amount is the row in that foreign currency, as a guess
+/// (rejected); without any rate, the printed foreign amount is the row, as a guess, and the
+/// unmarked one a Not used line. Returns the currencies and days the candidates need.
+fn pair_unmarked(infos: &mut [Info], rows: &[VisualRow], options: &Options) -> Vec<RateNeed> {
+    let main = options.currency.as_str();
+    let named = |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)).filter(|code| *code != main);
+    let foreign: Vec<i64> = infos
+        .iter()
+        .flat_map(|info| info.amounts.iter())
+        .filter(|amount| named(amount).is_some())
+        .map(|amount| amount.minor)
+        .collect();
+    let foreign_sum = checked_sum(foreign.iter().copied());
+    let purchase = purchase_date(rows, options.today).map(|(date, _)| date);
+    let mut needs: Vec<RateNeed> = Vec::new();
+    for (index, info) in infos.iter_mut().enumerate() {
+        if info.amounts.iter().filter(|amount| named(amount).is_some()).count() != 1 {
+            continue;
+        }
+        let found = (1..info.amounts.len()).find(|second| {
+            let Some(first) = second.checked_sub(1) else { return false };
+            let (Some(one), Some(two)) = (info.amounts.get(first), info.amounts.get(*second)) else { return false };
+            let positive = one.minor > 0 && two.minor > 0 && !one.credit && !two.credit;
+            let quantity = two.minor.checked_rem(one.minor) == Some(0);
+            let a_total = foreign.contains(&two.minor) || foreign_sum == Some(two.minor);
+            positive && named(one).is_some() && two.mark.is_none() && !quantity && !a_total
+        });
+        let Some(second) = found else { continue };
+        let first = second.saturating_sub(1);
+        let (Some(one), Some(two)) = (info.amounts.get(first), info.amounts.get(second)) else { continue };
+        let Some(code) = named(one) else { continue };
+        let date =
+            rows.get(index).and_then(|row| own_date(&row.text(), options.today)).or(purchase).unwrap_or(options.today);
+        let need = RateNeed { code: code.to_string(), date };
+        let rate = options.day_rates.iter().find(|day| day.code == need.code && day.date == need.date);
+        let accepted = rate.map(|day| {
+            let exponent = crate::currency::lookup(code).map_or(options.exponent, |known| known.exponent);
+            crate::settle::rescale_between(one.minor, options.exponent, exponent).is_some_and(|amount| {
+                crate::currency::within_percent(
+                    amount,
+                    exponent,
+                    two.minor,
+                    options.exponent,
+                    &day.rate,
+                    crate::currency::PAIR_RATE_TOLERANCE_PERCENT,
+                )
+            })
+        });
+        let foreign_mark = one.mark;
+        if !needs.contains(&need) {
+            needs.push(need);
+        }
+        match accepted {
+            Some(true) => {
+                merge_pair(&mut info.amounts, &mut info.pairs, &mut info.set_aside, (first, second), true);
+                info.paired = true;
+            }
+            Some(false) => {
+                if let Some(amount) = info.amounts.get_mut(second) {
+                    amount.inherited = foreign_mark;
+                }
+            }
+            None => merge_pair(&mut info.amounts, &mut info.pairs, &mut info.set_aside, (first, second), false),
+        }
+    }
+    needs
+}
+
+/// The same pairing across two rows: a foreign amount, and right below it a main-currency amount
+/// with its mark and no words (a card statement's "USD 15.49" over "PHP 899.00").
+fn pair_converted_rows(infos: &mut [Info], main: &str) {
+    for below in 1..infos.len() {
+        let Some(above) = below.checked_sub(1) else { continue };
+        let lone_main = infos.get(below).is_some_and(|info| {
+            info.amounts.len() == 1
+                && !has_word(&info.label)
+                && info.amounts.first().is_some_and(|amount| {
+                    amount.minor > 0 && !amount.credit && amount.mark.and_then(|mark| mark.code(false)) == Some(main)
+                })
+        });
+        let foreign_above = infos.get(above).and_then(Info::last).is_some_and(|amount| {
+            amount.minor > 0
+                && !amount.credit
+                && amount.main_minor.is_none()
+                && amount.mark.is_some_and(|mark| mark.code(false) != Some(main))
+        });
+        if !(lone_main && foreign_above) {
+            continue;
+        }
+        let Some(main_minor) = infos.get(below).and_then(|info| info.amounts.first()).map(|amount| amount.minor) else {
+            continue;
+        };
+        let mut label = String::new();
+        if let Some(info) = infos.get_mut(above) {
+            label = info.last_index().map(|index| info.label_of(index)).unwrap_or_default();
+            if let Some(amount) = info.amounts.last_mut() {
+                amount.main_minor = Some(main_minor);
+            }
+            info.paired = true;
+        }
+        if let Some(info) = infos.get_mut(below) {
+            info.amounts.clear();
+            info.pairs.clear();
+            info.set_aside.push((label, main_minor, LineReason::Converted));
+        }
+    }
+}
+
+fn row_info(row: &VisualRow, exponent: u32, main: &str) -> Info {
     let mut repaired = false;
     let parts: Vec<(String, f64, f64)> = row
         .segs
@@ -593,16 +875,18 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
     let mut amounts = Vec::new();
     let mut pairs: Vec<(String, i64)> = Vec::new();
     let mut pending: Vec<String> = Vec::new();
+    let mut skip = 0_usize;
     for (index, (part, right_x, center_x)) in parts.iter().enumerate() {
         let part_chars = chars(part);
-        let next_is_credit_mark =
-            parts.get(index.saturating_add(1)).is_some_and(|(next, _, _)| credit_mark_after(&chars(next), 0));
+        let next_chars = parts.get(index.saturating_add(1)).map(|(next, _, _)| chars(next));
+        let next_is_credit_mark = next_chars.as_deref().is_some_and(|next| credit_mark_after(next, 0));
         let tokens = scan_chars(&part_chars, exponent);
+        let start = std::mem::take(&mut skip).min(part_chars.len());
         if tokens.is_empty() {
-            pending.push(part.clone());
+            pending.push(slice(&part_chars, start, part_chars.len()));
             continue;
         }
-        let mut pos = 0;
+        let mut pos = start;
         for token in tokens {
             let minus = token.minor > 0 && minus_before(&part_chars, token.start);
             let plus = plus_sign_before(&part_chars, token.start);
@@ -614,22 +898,47 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
             };
             let minor = if minus { token.minor.checked_neg().unwrap_or(token.minor) } else { token.minor };
             pending.push(slice(&part_chars, pos, label_end.max(pos)));
+            let (label, before) = strip_before(&pending.join(" "));
             pos = token.end;
-            let rest_is_blank = part_chars.get(token.end..).unwrap_or_default().iter().all(|ch| ch.is_whitespace());
+            let rest = part_chars.get(token.end..).unwrap_or_default();
+            let rest_is_blank = rest.iter().all(|ch| ch.is_whitespace());
+            let after = if rest_is_blank {
+                next_chars.as_deref().and_then(crate::currency::after).map(|(mark, len)| {
+                    skip = len;
+                    mark
+                })
+            } else {
+                crate::currency::after(rest).map(|(mark, len)| {
+                    pos = token.end.saturating_add(len);
+                    mark
+                })
+            };
+            let mark = Mark::best(Mark::best(inner_mark(&part_chars, token.start, token.end), before), after);
             let credit = plus_sign_before(&part_chars, token.start)
                 || credit_mark_after(&part_chars, token.end)
                 || (rest_is_blank && next_is_credit_mark);
-            amounts.push(Amount { minor, right_x: *right_x, center_x: *center_x, credit });
-            pairs.push((trim_label(&pending.join(" ")), minor));
+            amounts.push(Amount {
+                minor,
+                right_x: *right_x,
+                center_x: *center_x,
+                credit,
+                mark,
+                main_minor: None,
+                inherited: None,
+                unrated: false,
+                inexact: token.inexact,
+            });
+            pairs.push((trim_label(&label), minor));
             pending.clear();
         }
         pending.push(slice(&part_chars, pos, part_chars.len()));
     }
+    let mut set_aside = Vec::new();
+    let paired = pair_converted(&mut amounts, &mut pairs, &mut set_aside, main);
     let leading_is_quantity = matches!(
         (pairs.first(), pairs.get(1)),
         (Some((first, _)), Some((second, _))) if first.is_empty() && has_word(second)
     );
-    let mut set_aside = Vec::new();
     if amounts.len() >= 2 && leading_is_quantity {
         amounts.remove(0);
         let (label, minor) = pairs.remove(0);
@@ -641,7 +950,7 @@ fn row_info(row: &VisualRow, exponent: u32) -> Info {
         label = format!("{label} {tail}").trim().to_string();
     }
     let label = trim_label(&without_leading_number(&label));
-    Info { text, label, amounts, pairs, repaired, maybe_balance: false, set_aside }
+    Info { text, label, amounts, pairs, repaired, maybe_balance: false, paired, set_aside }
 }
 
 fn parse_milli(text: &str) -> Option<u64> {
@@ -1211,6 +1520,29 @@ fn word_flags(label: &str) -> (Vec<RowFlag>, bool) {
     (flags, word_flag)
 }
 
+/// The mark and the printed main amount of a token.
+fn token_mark(infos: &[Info], (row, index): Token) -> (Option<Mark>, Option<i64>) {
+    infos
+        .get(row)
+        .and_then(|info| info.amounts.get(index))
+        .map_or((None, None), |amount| (amount.mark, amount.main_minor))
+}
+
+/// Whether a token's printed decimals were cut.
+fn token_inexact(infos: &[Info], (row, index): Token) -> bool {
+    infos.get(row).and_then(|info| info.amounts.get(index)).is_some_and(|amount| amount.inexact)
+}
+
+/// Whether a token's pair had no rate to check it.
+fn token_unrated(infos: &[Info], (row, index): Token) -> bool {
+    infos.get(row).and_then(|info| info.amounts.get(index)).is_some_and(|amount| amount.unrated)
+}
+
+/// A rejected pair's foreign mark on a token's row.
+fn token_inherited(infos: &[Info], (row, index): Token) -> Option<Mark> {
+    infos.get(row).and_then(|info| info.amounts.get(index)).and_then(|amount| amount.inherited)
+}
+
 fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item {
     Item {
         name: collapse(&info.label),
@@ -1222,6 +1554,7 @@ fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item 
         repaired: info.repaired,
         flags,
         word_flag: false,
+        unit_mark: None,
     }
 }
 
@@ -1234,10 +1567,16 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let exponent = options.exponent;
     let today = options.today;
     let rows = group(&lines);
-    let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent)).collect();
+    let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent, &options.currency)).collect();
     mark_columns(&rows, &mut infos);
+    pair_converted_rows(&mut infos, &options.currency);
+    let rate_needs = pair_unmarked(&mut infos, &rows, options);
     let unclear = match crate::confirm::read(page, &lines, &rows, &infos, options) {
-        crate::confirm::Reading::Confirmed(confirmed) => return *confirmed,
+        crate::confirm::Reading::Confirmed(mut confirmed) => {
+            crate::settle::settle(&mut confirmed, &rows, &infos, options);
+            confirmed.rate_needs = rate_needs;
+            return *confirmed;
+        }
         crate::confirm::Reading::Unclear => true,
         crate::confirm::Reading::Other => false,
     };
@@ -1345,6 +1684,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                     repaired: info.repaired,
                     flags,
                     word_flag,
+                    unit_mark: None,
                 });
             }
             continue;
@@ -1407,9 +1747,11 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 .flatten()
         });
         let unit_divides = unit.is_some_and(|unit| unit > 0 && amount.checked_rem(unit) == Some(0));
+        let unit_token = (index, last_index.saturating_sub(1));
         if unit_divides || (quantity_only && unit.is_some_and(|unit| unit > 0)) {
-            ledger.take((index, last_index.saturating_sub(1)), Use::Line(LineReason::UnitPrice));
+            ledger.take(unit_token, Use::Line(LineReason::UnitPrice));
         }
+        let unit_mark = unit_divides.then(|| token_mark(&infos, unit_token).0).flatten();
         ledger.take(token, Use::Row);
         let (flags, word_flag) = word_flags(&info.label);
         items.push(Item {
@@ -1422,6 +1764,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             repaired: info.repaired,
             flags,
             word_flag,
+            unit_mark,
         });
     }
     let positives = items.iter().filter(|item| !item.flagged(RowFlag::MaybeBalance)).count();
@@ -1537,6 +1880,8 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
             let part = item
                 .quantity
                 .map(|quantity| quantity_part(quantity.milli, quantity.unit_minor, exponent, &options.symbol));
+            let (own, main_minor) = token_mark(&infos, item.token);
+            let mark = own.or(item.unit_mark);
             Row {
                 kind: RowKind::Item,
                 name: item.name.clone(),
@@ -1549,11 +1894,17 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 included: item.checked(),
                 repaired: item.repaired,
                 flags: item.flags.clone(),
+                currency: RowCurrency::main(&options.currency),
+                main_minor,
+                mark,
+                inexact: token_inexact(&infos, item.token),
+                inherited: token_inherited(&infos, item.token),
+                unrated: token_unrated(&infos, item.token),
             }
         })
         .collect();
     let slip_includes_charges = slip_token.is_some_and(|token| ledger.line_reason(token) == Some(LineReason::Total));
-    let summary_row = |kind: RowKind, label: &str, minor: i64, flags: Vec<RowFlag>| Row {
+    let summary_row = |kind: RowKind, label: &str, minor: i64, flags: Vec<RowFlag>, token: Token| Row {
         kind,
         name: collapse(label),
         note: collapse(label),
@@ -1565,20 +1916,26 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         included: flags.is_empty(),
         repaired: false,
         flags,
+        currency: RowCurrency::main(&options.currency),
+        main_minor: token_mark(&infos, token).1,
+        mark: token_mark(&infos, token).0,
+        inexact: token_inexact(&infos, token),
+        inherited: token_inherited(&infos, token),
+        unrated: token_unrated(&infos, token),
     };
     let charge_flags = || if slip_includes_charges { vec![RowFlag::MaybeDuplicateLine] } else { Vec::new() };
-    if let Some((label, minor, _)) = &summary.service {
-        out.push(summary_row(RowKind::Service, label, *minor, charge_flags()));
+    if let Some((label, minor, token)) = &summary.service {
+        out.push(summary_row(RowKind::Service, label, *minor, charge_flags(), *token));
     }
-    if let Some((label, minor, _)) = &summary.tax {
-        out.push(summary_row(RowKind::Tax, label, *minor, charge_flags()));
+    if let Some((label, minor, token)) = &summary.tax {
+        out.push(summary_row(RowKind::Tax, label, *minor, charge_flags(), *token));
     }
     let vat = match &summary.vat_amount {
-        Some((label, minor, _)) if !items.is_empty() => {
+        Some((label, minor, token)) if !items.is_empty() => {
             let printed = printed_total.is_some();
             let status = vat_status(&summary, *minor, items_sum, total.map(|total| (total, printed)), exponent);
             let flags = if status == VatStatus::Inside { vec![RowFlag::VatInside] } else { Vec::new() };
-            out.push(summary_row(RowKind::Tax, label, *minor, flags));
+            out.push(summary_row(RowKind::Tax, label, *minor, flags, *token));
             status
         }
         Some((_, _, token)) => {
@@ -1606,6 +1963,12 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 included: true,
                 repaired: false,
                 flags: Vec::new(),
+                currency: RowCurrency::main(&options.currency),
+                main_minor: token_mark(&infos, token).1,
+                mark: token_mark(&infos, token).0,
+                inexact: token_inexact(&infos, token),
+                inherited: token_inherited(&infos, token),
+                unrated: token_unrated(&infos, token),
             },
         );
     }
@@ -1614,19 +1977,19 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let mut recognized: Vec<Line> = Vec::new();
     for (row, info) in infos.iter().enumerate() {
         for (label, minor, reason) in &info.set_aside {
-            recognized.push(Line { label: label.clone(), amount_minor: *minor, reason: *reason });
+            recognized.push(Line::new(label.clone(), *minor, *reason));
         }
         for (index, amount) in info.amounts.iter().enumerate() {
             let token = (row, index);
             if let Some(reason) = ledger.line_reason(token) {
-                recognized.push(Line { label: info.label_of(index), amount_minor: amount.minor, reason });
+                recognized.push(Line::marked(info.label_of(index), amount.minor, reason, amount.mark));
                 continue;
             }
             if !ledger.is_free(token) {
                 continue;
             }
             if amount.minor == 0 {
-                recognized.push(Line { label: info.label_of(index), amount_minor: 0, reason: LineReason::Zero });
+                recognized.push(Line::new(info.label_of(index), 0, LineReason::Zero));
                 continue;
             }
             let magnitude = amount.minor.checked_abs().unwrap_or(0);
@@ -1651,6 +2014,12 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 included: false,
                 repaired: info.repaired,
                 flags: vec![flag],
+                currency: RowCurrency::main(&options.currency),
+                main_minor: amount.main_minor,
+                mark: amount.mark,
+                inexact: amount.inexact,
+                inherited: amount.inherited,
+                unrated: amount.unrated,
             });
         }
     }
@@ -1718,9 +2087,13 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         lines: recognized,
         confirmation: None,
         payee: None,
+        currency: options.currency.clone(),
+        rate_needs: Vec::new(),
     };
     if unclear {
         crate::confirm::unclear(&mut parsed);
     }
+    crate::settle::settle(&mut parsed, &rows, &infos, options);
+    parsed.rate_needs = rate_needs;
     parsed
 }

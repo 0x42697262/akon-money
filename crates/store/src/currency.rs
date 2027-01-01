@@ -83,6 +83,15 @@ mod tests {
     }
 
     #[test]
+    fn the_scanner_knows_exactly_these_currencies() {
+        assert_eq!(receipt::currency::KNOWN.len(), CURRENCIES.len());
+        for currency in CURRENCIES {
+            let known = receipt::currency::lookup(currency.code).unwrap();
+            assert_eq!((known.code, known.exponent, known.symbol), (currency.code, currency.exponent, currency.symbol));
+        }
+    }
+
+    #[test]
     fn thirty_currencies_have_online_rates() {
         assert_eq!(CURRENCIES.iter().filter(|currency| currency.online_rates).count(), 30);
     }

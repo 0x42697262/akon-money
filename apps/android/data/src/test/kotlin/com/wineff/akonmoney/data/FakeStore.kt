@@ -41,11 +41,13 @@ import com.wineff.akonmoney.ffi.MonthCurveOut
 import com.wineff.akonmoney.ffi.MonthPaceOut
 import com.wineff.akonmoney.ffi.NewExpenseInput
 import com.wineff.akonmoney.ffi.NewTagInput
+import com.wineff.akonmoney.ffi.OcrPageInput
 import com.wineff.akonmoney.ffi.OverviewOut
 import com.wineff.akonmoney.ffi.PayeeTagModeInput
 import com.wineff.akonmoney.ffi.RateInputRecord
 import com.wineff.akonmoney.ffi.RateNeedOut
 import com.wineff.akonmoney.ffi.ReceiptDuplicateOut
+import com.wineff.akonmoney.ffi.ReceiptParseOut
 import com.wineff.akonmoney.ffi.RestoreOutcomeOut
 import com.wineff.akonmoney.ffi.SavedWhatIfRecord
 import com.wineff.akonmoney.ffi.SpendingTierOut
@@ -246,6 +248,12 @@ open class FakeStore : StoreInterface {
     override fun listTags(): List<TagOut> = unsupported()
 
     override fun mainCurrency(): CurrencyOut = TEST_CURRENCIES.first { it.code == mainCode }
+
+    override fun mostUsedDollar(): String = "USD"
+
+    override fun readReceipt(page: OcrPageInput, zoneId: String): ReceiptParseOut = unsupported()
+
+    override fun recentCurrencies(limit: UInt): List<String> = emptyList()
 
     override fun monthPace(today: String, zoneId: String): MonthPaceOut = unsupported()
 

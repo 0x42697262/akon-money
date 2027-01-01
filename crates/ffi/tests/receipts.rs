@@ -70,7 +70,7 @@ fn code(error: FfiError) -> ErrorCode {
 
 #[test]
 fn a_page_of_ocr_lines_parses_to_rows_in_minor_units() {
-    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     let rows: Vec<_> = parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor)).collect();
     assert_eq!(
         rows,
@@ -87,9 +87,9 @@ fn a_page_of_ocr_lines_parses_to_rows_in_minor_units() {
 
 #[test]
 fn an_unknown_zone_or_currency_is_a_code() {
-    let zone = parse_receipt(page(), "Mars/Olympus".into(), "PHP".into()).unwrap_err();
+    let zone = parse_receipt(page(), "Mars/Olympus".into(), "PHP".into(), "USD".into()).unwrap_err();
     assert_eq!(code(zone), ErrorCode::ZoneUnknown { zone_id: "Mars/Olympus".into() });
-    let currency = parse_receipt(page(), MANILA.into(), "XYZ".into()).unwrap_err();
+    let currency = parse_receipt(page(), MANILA.into(), "XYZ".into(), "USD".into()).unwrap_err();
     assert_eq!(code(currency), ErrorCode::UnknownCurrency { code: "XYZ".into() });
 }
 
@@ -208,7 +208,7 @@ fn the_shared_note_reaches_the_duplicate_check() {
 #[test]
 fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
     let above = page_of(&[("CAKE HOUSE", None), ("CHOCOLATE CAKE", Some("250.00")), ("TOTAL", Some("200.00"))]);
-    let parsed = parse_receipt(above, MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(above, MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     let rows: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
     assert_eq!(rows, [(25_000, false, vec![ReceiptRowFlagOut::AboveTotal])]);
     assert!(parsed.problems.contains(&ReceiptProblemOut::RowsDifferFromTotal));
@@ -221,7 +221,7 @@ fn a_row_above_the_printed_total_and_two_receipts_cross_the_boundary() {
         ("BIOGESIC 10S", Some("45.00")),
         ("TOTAL", Some("45.00")),
     ]);
-    let parsed = parse_receipt(two, MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(two, MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     assert!(parsed.problems.contains(&ReceiptProblemOut::SeveralReceipts), "{:?}", parsed.problems);
     let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
     assert_eq!(checked, [5_000]);
@@ -249,7 +249,7 @@ fn the_review_flags_cross_the_boundary() {
         ("Dec 21  LAZADA", "", "-899.00"),
         ("Dec 22  SHOPEE", "", "-300.00"),
     ]);
-    let parsed = parse_receipt(mixed, MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(mixed, MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     assert!(parsed.problems.contains(&ReceiptProblemOut::AmbiguousSigns), "{:?}", parsed.problems);
     let credits: Vec<_> = parsed.rows.iter().map(|row| (row.amount_minor, row.included, row.flags.clone())).collect();
     assert_eq!(
@@ -266,7 +266,7 @@ fn the_review_flags_cross_the_boundary() {
         ("Dec 21  INSTAPAY IN", "+25,000.00", "53,765.50"),
         ("Dec 22  MERALCO", "-3,210.00", "50,555.50"),
     ]);
-    let parsed = parse_receipt(balance, MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(balance, MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     let checked: Vec<_> = parsed.rows.iter().filter(|row| row.included).map(|row| row.amount_minor).collect();
     assert_eq!(checked, [123_450, 321_000]);
     let mut balances: Vec<_> = parsed
@@ -289,7 +289,7 @@ fn the_review_flags_cross_the_boundary() {
 #[test]
 fn every_amount_on_the_page_is_a_row_or_a_line_at_the_boundary() {
     let tokens = receipt::parse::money_tokens(&receipt::OcrPage::from(page()), 2);
-    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    let parsed = parse_receipt(page(), MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     assert_eq!(tokens.len(), parsed.rows.len() + parsed.lines.len());
     assert!(parsed.rows.iter().all(|row| row.included == row.flags.is_empty()));
     let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
@@ -318,7 +318,8 @@ fn confirmation(status: &str) -> OcrPageInput {
 
 #[test]
 fn a_transfer_confirmation_crosses_as_one_row_and_a_fee_row() {
-    let parsed = parse_receipt(confirmation("Transfer Successful!"), MANILA.into(), "PHP".into()).unwrap();
+    let parsed =
+        parse_receipt(confirmation("Transfer Successful!"), MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     let rows: Vec<_> =
         parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor, row.included)).collect();
     assert_eq!(
@@ -334,7 +335,7 @@ fn a_transfer_confirmation_crosses_as_one_row_and_a_fee_row() {
     assert!(parsed.total_printed && parsed.rows_match_total);
     assert_eq!(parsed.store_name, None);
     assert_eq!(parsed.confirmation, Some(ReceiptConfirmationOut::Transfer));
-    let receipt = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    let receipt = parse_receipt(page(), MANILA.into(), "PHP".into(), "USD".into()).unwrap();
     assert_eq!((receipt.confirmation, receipt.payee), (None, None));
 }
 
@@ -383,7 +384,7 @@ fn a_failed_transfer_and_money_received_cross_unchecked_with_their_codes() {
         ("Transfer Failed!", ReceiptRowFlagOut::TransferFailed, ReceiptProblemOut::TransferFailed),
         ("Money received", ReceiptRowFlagOut::MoneyReceived, ReceiptProblemOut::MoneyReceived),
     ] {
-        let parsed = parse_receipt(confirmation(status), MANILA.into(), "PHP".into()).unwrap();
+        let parsed = parse_receipt(confirmation(status), MANILA.into(), "PHP".into(), "USD".into()).unwrap();
         assert!(parsed.rows.iter().all(|row| !row.included && row.flags == [flag]), "{status}");
         assert!(parsed.problems.contains(&problem), "{status}: {:?}", parsed.problems);
     }
@@ -456,4 +457,55 @@ fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
     let old = found(OLD);
     assert_eq!(old.len(), LIMIT as usize);
     assert_eq!(old[0].reason, SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 3, set: false });
+}
+
+fn statement() -> OcrPageInput {
+    let amount = |text: &str, row: usize| line(text, row, 760.0 - 18.0 * text.len() as f64);
+    let lines = vec![
+        line("Dec 27, 2026", 0, 40.0),
+        line("NETFLIX.COM USD 15.49", 1, 40.0),
+        amount("899.00", 1),
+        line("JOLLIBEE", 2, 40.0),
+        amount("245.00", 2),
+    ];
+    OcrPageInput { width: 800, height: 300, lines }
+}
+
+#[test]
+fn a_pair_is_decided_by_the_stored_rate_of_its_day() {
+    let offline = store("pair_offline");
+    let parsed = offline.read_receipt(statement(), MANILA.into()).unwrap();
+    let rows: Vec<_> =
+        parsed.rows.iter().map(|row| (row.amount_minor, row.currency_code.as_str(), row.included)).collect();
+    assert_eq!(rows, [(1_549, "USD", true), (24_500, "PHP", true)]);
+    assert!(parsed.rows[0].currency_unsure, "no rate checked the pair: the printed dollars stand, amber");
+    assert_eq!(parsed.rows[0].main_amount_minor, None);
+    assert!(parsed
+        .lines
+        .iter()
+        .any(|line| line.reason == ReceiptLineReasonOut::Converted && line.amount_minor == 89_900));
+    assert_eq!(parsed.rate_needs.len(), 1);
+    assert_eq!(
+        (parsed.rate_needs[0].from_code.as_str(), parsed.rate_needs[0].rate_date.as_str()),
+        ("USD", "2026-12-27")
+    );
+
+    let stored = store("pair_stored");
+    stored
+        .remember_rate(
+            "USD".into(),
+            "PHP".into(),
+            akon_ffi::records::RateInputRecord {
+                rate: "58.15".into(),
+                source: akon_ffi::records::RateSourceInput::Ecb,
+                date: "2026-12-25".into(),
+            },
+        )
+        .unwrap();
+    let parsed = stored.read_receipt(statement(), MANILA.into()).unwrap();
+    let netflix = &parsed.rows[0];
+    assert_eq!((netflix.amount_minor, netflix.currency_code.as_str()), (1_549, "USD"));
+    assert_eq!((netflix.main_amount_minor, netflix.exact_rate.as_deref()), (Some(89_900), Some("58.0374")));
+    assert!(!netflix.currency_unsure);
+    assert_eq!((parsed.rows[1].currency_code.as_str(), parsed.rows[1].currency_unsure), ("PHP", false));
 }
