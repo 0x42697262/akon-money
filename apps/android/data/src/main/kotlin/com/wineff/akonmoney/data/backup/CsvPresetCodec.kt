@@ -22,6 +22,7 @@ object CsvPresetCodec {
     private const val DATE_ONLY = "date_only"
     private const val TAGS_AS_IDS = "tags_as_ids"
     private const val SEPARATOR = "separator"
+    private const val FLAG_COUNT = 3
 
     private val keys =
         mapOf(
@@ -81,29 +82,30 @@ object CsvPresetCodec {
     }
 
     private fun decodeOne(element: JsonElement): CsvPreset? {
-        val saved = element as? JsonObject ?: return null
-        val name = saved.text(NAME)?.takeIf { it.isNotBlank() } ?: return null
-        val columns = (saved[COLUMNS] as? JsonArray)?.map(::decodeColumn) ?: return null
+        val saved = element as? JsonObject
+        val name = saved?.text(NAME)?.takeIf { it.isNotBlank() }
+        val columns = (saved?.get(COLUMNS) as? JsonArray)?.map(::decodeColumn)
+        val format = saved?.let(::formatOf)
+        if (name == null || format == null || columns == null) return null
         val picked = columns.filterNotNull()
-        val format =
-            CsvFormat(
-                amountsDivided = saved.flag(AMOUNTS_DIVIDED) ?: return null,
-                dateOnly = saved.flag(DATE_ONLY) ?: return null,
-                tagsAsIds = saved.flag(TAGS_AS_IDS) ?: return null,
-                separator = saved.text(SEPARATOR)?.let(::separatorOf) ?: return null,
-            )
-        val valid =
-            picked.isNotEmpty() && picked.size == columns.size && picked.map { it.first }.distinct() == picked.map {
-                it.first
-            }
-        return if (valid) CsvPreset(name, CsvLayout.of(picked.map { it.first }, format, picked.toMap())) else null
+        val keys = picked.map { it.first }
+        val valid = keys.isNotEmpty() && picked.size == columns.size && keys.distinct() == keys
+        return if (valid) CsvPreset(name, CsvLayout.of(keys, format, picked.toMap())) else null
+    }
+
+    private fun formatOf(saved: JsonObject): CsvFormat? {
+        val flags = listOf(AMOUNTS_DIVIDED, DATE_ONLY, TAGS_AS_IDS).mapNotNull { saved.flag(it) }
+        val separator = saved.text(SEPARATOR)?.let(::separatorOf)
+        if (separator == null || flags.size != FLAG_COUNT) return null
+        val (divided, dateOnly, tagIds) = flags
+        return CsvFormat(divided, dateOnly, tagIds, separator)
     }
 
     private fun decodeColumn(element: JsonElement): Pair<CsvColumnKey, String>? {
-        val column = element as? JsonObject ?: return null
-        val key = column.text(KEY)?.let { text -> keys.entries.firstOrNull { it.value == text }?.key } ?: return null
-        val header = column.text(HEADER) ?: return null
-        return key to header
+        val column = element as? JsonObject
+        val key = column?.text(KEY)?.let { text -> keys.entries.firstOrNull { it.value == text }?.key }
+        val header = column?.text(HEADER)
+        return if (key == null || header == null) null else key to header
     }
 
     private fun separatorOf(text: String): CsvSeparator? = separators.entries.firstOrNull { it.value == text }?.key

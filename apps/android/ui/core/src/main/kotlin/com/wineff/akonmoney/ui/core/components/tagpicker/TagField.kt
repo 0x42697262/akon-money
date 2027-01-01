@@ -56,44 +56,21 @@ fun TagField(
                 hidden = hidden,
             ) {
                 if (empty) {
+                    val placeholder = if (mode ==
+                        TagPickMode.Filter
+                    ) {
+                        R.string.tag_field_all
+                    } else {
+                        R.string.tag_field_none
+                    }
                     Text(
-                        text =
-                        stringResource(
-                            if (mode ==
-                                TagPickMode.Filter
-                            ) {
-                                R.string.tag_field_all
-                            } else {
-                                R.string.tag_field_none
-                            },
-                        ),
+                        text = stringResource(placeholder),
                         modifier = Modifier.align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(
-                    modifier =
-                    Modifier
-                        .heightIn(min = ChooseMinHeight)
-                        .align(Alignment.CenterVertically)
-                        .clickable(role = Role.Button, onClick = onOpen)
-                        .testTag(TestTags.TAG_FIELD_CHOOSE),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(ChooseSpacing),
-                ) {
-                    Icon(
-                        AkonIcons.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(ChooseIconSize),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = stringResource(R.string.tag_field_choose),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                ChooseTags(onOpen, Modifier.align(Alignment.CenterVertically))
             }
             if (mode == TagPickMode.Filter && !empty) {
                 Text(
@@ -104,5 +81,30 @@ fun TagField(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ChooseTags(onOpen: () -> Unit, modifier: Modifier) {
+    Row(
+        modifier =
+        modifier
+            .heightIn(min = ChooseMinHeight)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .testTag(TestTags.TAG_FIELD_CHOOSE),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChooseSpacing),
+    ) {
+        Icon(
+            AkonIcons.Add,
+            contentDescription = null,
+            modifier = Modifier.size(ChooseIconSize),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = stringResource(R.string.tag_field_choose),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }

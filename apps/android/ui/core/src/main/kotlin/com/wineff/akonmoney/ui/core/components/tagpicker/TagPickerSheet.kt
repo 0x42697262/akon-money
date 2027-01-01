@@ -115,16 +115,7 @@ fun TagPickerContent(
             .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.medium),
         verticalArrangement = Arrangement.spacedBy(PickerSpacing),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Button(onClick = actions.onDone, modifier = Modifier.testTag(TestTags.TAG_PICKER_DONE)) {
-                Text(text = stringResource(R.string.tag_picker_done))
-            }
-        }
+        PickerHeader(title, actions.onDone)
         OutlinedTextField(
             value = state.query,
             onValueChange = actions.onQuery,
@@ -133,14 +124,7 @@ fun TagPickerContent(
             leadingIcon = { Icon(AkonIcons.Search, contentDescription = null) },
             placeholder = { Text(text = stringResource(R.string.tag_picker_search)) },
         )
-        if (mode == TagPickMode.Filter) {
-            Text(
-                text = stringResource(R.string.tag_picker_filter_legend),
-                modifier = Modifier.testTag(TestTags.TAG_PICKER_LEGEND),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (mode == TagPickMode.Filter) FilterLegend()
         CategoryChips(pickerCategories(groups), state.category, actions.onCategory)
         if (picked.isNotEmpty() || hidden.isNotEmpty()) SelectedTagChips(picked, actions.onRemove, hidden = hidden)
         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
@@ -171,6 +155,30 @@ fun TagPickerContent(
             }
         }
     }
+}
+
+@Composable
+private fun PickerHeader(title: String, onDone: () -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Button(onClick = onDone, modifier = Modifier.testTag(TestTags.TAG_PICKER_DONE)) {
+            Text(text = stringResource(R.string.tag_picker_done))
+        }
+    }
+}
+
+@Composable
+private fun FilterLegend() {
+    Text(
+        text = stringResource(R.string.tag_picker_filter_legend),
+        modifier = Modifier.testTag(TestTags.TAG_PICKER_LEGEND),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
