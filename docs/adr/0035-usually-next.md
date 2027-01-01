@@ -23,15 +23,21 @@ remembered must sync without weakening ADR 0029.
   are "Biller 3" and "Biller 7". A note of only generic words ("Transfer", "Fee", ADR 0034's
   `GENERIC_WORDS`) or no note also keys on its sorted tag set, so "Transfer" to Savings and
   "Transfer" to MP2 are two members; an expense with neither words nor tags is no member.
-- **Sessions**: the expenses with a time, oldest first (by instant, then id). A session starts at an
-  expense and holds every later one within 30 minutes of it, both ends included
-  (`SESSION_WINDOW_MINUTES`); the next expense after that starts a new session. A bare date has no
+- **Sessions** (sliding, round 2 of the review): the expenses with a time, oldest first (by
+  instant, then id). An expense joins the current session when it is within 30 minutes of the
+  previous expense in it (`SESSION_WINDOW_MINUTES`, both ends included) and within 2 hours of the
+  session's first expense (`MAX_SESSION_SPAN_MINUTES`, both ends included), so a busy day never
+  chains into one session; otherwise it starts a new one. "Within about 30 minutes of each other"
+  (decision 57) is read between neighbors: an errand at 11:40, lunch at 12:05 and coffee at 12:15
+  are one session, where a window anchored at 11:40 split lunch from coffee. A bare date has no
   time and joins no session.
 - **Groups**: a member's usual companions are the members that shared at least 3 of its past
   sessions (`MIN_TOGETHER`) and more than half of them ("usually", the same share as ADR 0034's
   usual tags), the most shared first, at most 5 (`MAX_GROUP_MEMBERS` 6 with the member). The member
-  and its companions are its group; the group's id is a 64-bit FNV-1a hash of its sorted member
-  keys, a member's id the hash of its key (identifiers only, not a secret). A coffee bought every
+  and its companions are its group. A member's id is a 64-bit FNV-1a hash of its key (an
+  identifier, not a secret), and a group's id is the id of the member saved today that starts it,
+  so dismissals and a stop follow that member when its companions change (a companion that
+  drops out or a new one that comes in leaves a stopped group stopped). A coffee bought every
   day with a croissant on 3 of 6 days predicts nothing; every croissant came with a coffee, so a
   croissant predicts the coffee.
 - **Predictions** (`UsualNext`): when a member was saved today (the device zone's date), its
@@ -50,24 +56,29 @@ remembered must sync without weakening ADR 0029.
   `[{"group":"<16 hex>","date":"YYYY-MM-DD","streak":1,"hidden":["<16 hex>"]}]`. ✕ hides that
   member for the day (any group predicting it). Three dismissals in a row stop the group
   (`STOP_AFTER`): one dismissal a day counts, and a day on which a member of the group was saved
-  without a dismissal breaks the row (the streak starts again at 1). A stopped group stays stopped.
+  without a dismissal breaks the row (the streak starts again at 1). A stopped group stays stopped,
+  whatever its companions become.
   The value is typed: anything that is not exactly this shape (an unknown field, a repeated group,
   a streak outside 1 to 3, a date not written `YYYY-MM-DD`, more than 32 groups or 5 hidden members,
-  more than 8 KiB) reads as no dismissals. A 33rd group forgets the oldest group still predicting
-  first. The full list stays under 8 KiB, far under the 64 KiB sync op limit. A dismissal that is
+  more than 8 KiB) reads as no dismissals. A 33rd group forgets the oldest stopped group (the
+  oldest date, then the lowest id), else the oldest group by date, never the record just written. The full list stays under 8 KiB, far under the 64 KiB sync op limit. A dismissal that is
   no longer one of today's predictions writes nothing. The write runs in one transaction with its
-  sync capture, like every setting; it syncs as its exact string (`docs/sync-app-state.md`). Two
-  devices dismissing offline keep the later list (the list caveat there). Ids hash note words and,
-  for generic notes, tag ids: a renamed note or a renumbered tag makes a new group, which starts
-  without dismissals.
+  sync capture, like every setting; it syncs as its exact string (`docs/sync-app-state.md`) and
+  the last writer wins. Two devices dismissing offline keep the later list (the list caveat
+  there): one ✕ or one streak step is lost, so a row comes back once or a stop comes a day later.
+  A device that was offline for long and writes its old copy replaces the whole list, so groups
+  stopped on the other device predict again until they are stopped again. No expense is at risk;
+  the owner accepted last writer wins for this setting (review round 2). Ids hash note words and,
+  for generic notes, tag ids: a renamed note or a renumbered tag makes a new member, whose group
+  starts without dismissals.
 - **Index and budget**: `NextIndex` is built in one pass over every expense (members, sessions);
   the FFI `Store` keeps it in a `Cache` with ADR 0034's stamp (the TEMP write counter and
   `PRAGMA data_version`), so it is rebuilt only after an expense or tag write or another
   connection's commit; a dismissal (a settings write) keeps it; `restore_db` clears it. The
   dismissals are read on every call. A test holds one prediction under 5 ms with 10,000 expenses
-  (`one_prediction_stays_under_five_milliseconds_with_ten_thousand_expenses`): about 1 ms per
-  prediction and a 66 ms build in a debug build, 80 to 145 µs and 13 ms in release
-  (`docs/facts.md` F-95).
+  (`one_prediction_stays_under_five_milliseconds_with_ten_thousand_expenses`); the test asserts
+  the 5 ms budget in a release build and ten times it in a debug build, so a loaded machine does
+  not make it flake (`docs/facts.md` F-95).
 - **FFI**: `Store::usually_next(today, zone_id, payee_mode)` and
   `Store::dismiss_usually_next(group, member, today, zone_id)`; a bad date is
   `ReportDateInvalid`, a bad zone `ZoneUnknown`.
@@ -80,11 +91,16 @@ remembered must sync without weakening ADR 0029.
   the normal create path (`ExpenseRepository.create`, so the outbox and sync as usual); in another
   currency it takes today's rate (`rateFor`), and when that needs a typed rate it opens Add
   expense prefilled instead. Tapping the row, or a long press on ＋, opens Add expense prefilled
-  (amount, currency, today, tags, note). A row goes at once after ＋ or ✕ and stays gone. No ghost
+  (amount, currency, today, tags, note). A row goes at once after ＋ or ✕ and stays gone; the
+  first ＋ takes the row away before the rate is looked up, so a second tap while a rate is
+  fetched never saves twice (the row comes back when a typed rate is needed or the save fails).
+  "Today" is read again whenever History resumes, so after midnight the new day's predictions
+  show under that day's header. The predictions flow never ends on an error: a failed read shows
+  none and the next change asks again. No ghost
   rows while a search, a filter, a sort other than newest, a grouping, a drill-down or a selection
   is active, nor when nothing is predicted; a failing prediction shows none and leaves the list.
 - **Not built**: placements A (a Home card) and C (a snackbar after saving), "Add both", and a way
-  to undo a stopped group other than the group changing.
+  to undo a stop (short of the member's note changing).
 
 ## Consequences
 
