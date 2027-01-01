@@ -42,13 +42,16 @@ data class CsvLayout(val columns: List<CsvColumnChoice>, val format: CsvFormat) 
     }
 
     companion object {
-        fun of(keys: List<CsvColumnKey>, format: CsvFormat, headers: Map<CsvColumnKey, String> = emptyMap()): CsvLayout =
-            CsvLayout(
-                columns =
-                keys.distinct().map { CsvColumnChoice(it, headers[it].orEmpty()) } +
-                    CsvColumnKey.entries.filterNot { it in keys }.map { CsvColumnChoice(it, enabled = false) },
-                format = format,
-            )
+        fun of(
+            keys: List<CsvColumnKey>,
+            format: CsvFormat,
+            headers: Map<CsvColumnKey, String> = emptyMap(),
+        ): CsvLayout = CsvLayout(
+            columns =
+            keys.distinct().map { CsvColumnChoice(it, headers[it].orEmpty()) } +
+                CsvColumnKey.entries.filterNot { it in keys }.map { CsvColumnChoice(it, enabled = false) },
+            format = format,
+        )
     }
 }
 
@@ -87,7 +90,10 @@ object CsvPresets {
 
         CsvBuiltInPreset.Reimportable -> CsvLayout.of(reimportKeys, CsvFormat(amountsDivided = false, dateOnly = false))
 
-        CsvBuiltInPreset.MainCurrencyOnly -> CsvLayout.of(mainOnlyKeys, CsvFormat(amountsDivided = true, dateOnly = true))
+        CsvBuiltInPreset.MainCurrencyOnly -> CsvLayout.of(
+            mainOnlyKeys,
+            CsvFormat(amountsDivided = true, dateOnly = true),
+        )
     }
 }
 

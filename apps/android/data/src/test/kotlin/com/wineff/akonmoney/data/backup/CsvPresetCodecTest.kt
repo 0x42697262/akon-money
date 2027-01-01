@@ -22,7 +22,12 @@ class CsvPresetCodecTest {
             "Taxes",
             CsvLayout.of(
                 listOf(CsvColumnKey.SpentAt, CsvColumnKey.MainAmountMinor),
-                CsvFormat(amountsDivided = false, dateOnly = true, tagsAsIds = true, separator = CsvSeparator.Semicolon),
+                CsvFormat(
+                    amountsDivided = false,
+                    dateOnly = true,
+                    tagsAsIds = true,
+                    separator = CsvSeparator.Semicolon,
+                ),
                 mapOf(CsvColumnKey.SpentAt to "Date"),
             ),
         )
@@ -42,7 +47,10 @@ class CsvPresetCodecTest {
     fun `presets decode what they encode with every column key and separator`() {
         val every =
             CsvSeparator.entries.map { separator ->
-                CsvPreset(separator.name, CsvLayout.of(CsvColumnKey.entries.reversed(), CsvFormat(separator = separator)))
+                CsvPreset(
+                    separator.name,
+                    CsvLayout.of(CsvColumnKey.entries.reversed(), CsvFormat(separator = separator)),
+                )
             }
 
         assertEquals(listOf(taxes), CsvPresetCodec.decode(TAXES_JSON))

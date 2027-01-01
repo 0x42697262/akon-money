@@ -92,9 +92,10 @@ object CsvPresetCodec {
                 tagsAsIds = saved.flag(TAGS_AS_IDS) ?: return null,
                 separator = saved.text(SEPARATOR)?.let(::separatorOf) ?: return null,
             )
-        val valid = picked.isNotEmpty() && picked.size == columns.size && picked.map { it.first }.distinct() == picked.map {
-            it.first
-        }
+        val valid =
+            picked.isNotEmpty() && picked.size == columns.size && picked.map { it.first }.distinct() == picked.map {
+                it.first
+            }
         return if (valid) CsvPreset(name, CsvLayout.of(picked.map { it.first }, format, picked.toMap())) else null
     }
 
