@@ -95,7 +95,9 @@ A hands-on pass over every user-facing behavior of the Android app, run before a
 
 - [ ] Tap a **History** row → "Edit expense" (Amount, tags, Note, Date, Time, `#id · added …`); edit, **Save**.
 - [ ] In Edit, the tags suggested for the note show after the chosen tags as dashed chips after
-  **Suggested**; a chosen tag is never suggested again; tapping one adds it.
+  **Suggested**; a chosen tag is never suggested again; tapping one adds it. Remove a tag from an
+  expense whose note is unique: it does not come back as **Suggested** (the expense itself is
+  left out).
 - [ ] Change a field, press Back: "Discard changes?" with **Keep editing** / **Discard**.
 - [ ] **Duplicate** opens the Add sheet with the same amount, tags and note, dated today.
 - [ ] **Delete** in Edit closes the screen; snackbar "Expense deleted" with **UNDO**. **UNDO**
@@ -164,15 +166,21 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   <the recipient as printed>**; no account number, reference number or bank name is anywhere in
   the notes, and the **Note for every row** is empty. A page that names only the bank (e.g. "Bank
   Transfer To" and the bank) keeps **Transfer**.
+- [ ] A transfer whose recipient line shows the bank too ("JUAN DELA CRUZ - BDO", "(BPI)", a
+  bank line above the name, "***456" after it): the note names only the person; a screenshot that
+  shows only the bank or wallet (GCash, Metrobank) keeps **Transfer**.
 - [ ] With a tag whose name is in the payee (e.g. "MP2" for "Pag-IBIG MP2"): **Suggested · your tag
   name** on the transfer row. With none: **＋ New tag: <payee>** and **Pick a tag**; the chip opens
   "New tag" with the name prefilled (editable) and the categories; **Create and use** tags the row
-  ("Tag "…" created and used") and the Tags screen has the new tag. **Cancel** creates nothing.
+  ("Tag "…" created and used") and the Tags screen has the new tag, not a transfer (unless created
+  in the Transfers category). **Cancel** creates nothing. The ✕ next to a chip is easy to hit.
   Save it, scan another transfer to the same payee: **Suggested · you used this for <payee> (1
   time)**.
 - [ ] A transfer with a fee above zero (e.g. "Transfer Fee ₱15.00"): a second checked row,
   **Fee · <payee>** with the **Service** badge (never the bank's name); with a tag named for fees
-  (e.g. "Fees") it shows **Suggested · your tag name**, never the payee's tag. Save the fee as
+  (e.g. "Fees") it shows **Suggested · your tag name** with ONE chip even when several tags say
+  fee ("Bank Fees", "Bills Payment Fee"), never the payee's tag and never a tag like "Streaming
+  Service". Save the fee as
   another tag (e.g. "Bank Fees") twice, then scan a fee to the same payee: **Suggested · you used
   this for <payee> fees (2 times)**; the header sum is amount + fee, and a printed total
   shows "Rows match the printed total". A fee printed "FREE" or ₱0.00 adds no row ("Free" or

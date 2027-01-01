@@ -26,7 +26,12 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   `Merchant`, `Biller`, `Paid to`, `Purchased from`…) or, on a page with no payee and no sender
   label, from the name rows right above a masked account number. Never a payee: a line with four
   digits in a row (accounts, phones, references, dates), a masked account, a line with a bank or
-  wallet word or a `/`, a label. Within 64 characters the payee shortens with "…" and the generic
+  wallet word (`Bank`, any word ending in `bank`, "of the Philippines") or a `/`, a line that is
+  only a bank or wallet name (BDO, BPI, Landbank, Metrobank, GCash, Maya, GoTyme, InstaPay…: a
+  named list used only to keep them out, never to read a page), a label. A trailing ` - <bank>`,
+  `(<bank>)` or bank name, and masked account or phone fragments after a name (`***456`,
+  `+63 9** ***`), are left out; a masked name (`J** D***`) stays as printed; a merchant such as
+  Meralco stays. With only a bank left, the note keeps the generic word. Within 64 characters the payee shortens with "…" and the generic
   word stays. Without a payee the note stays the generic word. On the owner's 34 redacted
   transfer expenses, 32 got a payee, all 32 the labeled recipient, none with a number or a bank
   word; amounts, fees and dates are unchanged.
@@ -40,7 +45,11 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   past note (the latest one's tags); every word of a tag's name is a word of the payee or the
   note (whole words, any case, a plural `s`, `es` or `ies` either way), or for a fee, tax or
   service row, the tag's name has a fee word (a tax word for a tax), the plainest name first; a
-  similar past part (Jaccard ≥ ½); the receipt's store name. The generic words (`Transfer`,
+  similar past part (Jaccard ≥ ½); the receipt's store name. A fee, tax or service row gets
+  exactly one tag: its learned payee tag, else the one tag whose name says the charge (exactly
+  "Fee"/"Fees", "Tax"/"VAT" or "Service Charge" first, then a name with that word, then the
+  shortest, the most used, a name with the note's own word). `service` and `charge` alone never
+  match ("Streaming Service"); only the phrase "service charge" does. The generic words (`Transfer`,
   `Payment`, `Fee`, `Tax`, `VAT`, `Service`, `Charge` and their plurals, `GENERIC_WORDS`) leave
   every note before matching, so they never match a past note; they only pick the fee and tax tag
   names. A note with a fee, tax or service word, and every such row, is a charge: charges and
@@ -49,23 +58,29 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   tags, nothing else: no table, no `app_state` key, no op and no `format_version` change. Sync
   carries the memory because it carries the expenses and their notes. Untagged expenses never
   count. A dismissed suggestion is not remembered (v1).
-- **Index and budget** (decision 48): `TagIndex` is built in one pass (part keys → tag counts,
+- **Index and budget** (decision 48): `TagIndex` is built in one pass (part keys → expenses,
   tokens → expenses latest first, tag name words). The FFI `Store` keeps it in a `Cache` and
-  rebuilds it when the connection's change counter or the database's data version has moved (any
-  write), and after a `.db` restore. A test (`crates/store/tests/tag_suggestions.rs`) holds one
-  suggestion under 5 ms with 10,000 expenses: 207 µs per suggestion and a 589 ms build in a debug
-  build, 31 µs and 56 ms in release, on the development machine.
+  rebuilds it only after a write to `expenses`, `expense_tags` or `tags` on its connection (a
+  counter kept by TEMP triggers: connection-only, never in the file, a backup or sync) or a commit
+  from another connection (`PRAGMA data_version`); a settings or rate write keeps it, and
+  `restore_db` clears it. The Edit form leaves the edited expense out. A test (`crates/store/tests/tag_suggestions.rs`) holds one
+  suggestion under 5 ms with 10,000 expenses: 261 µs per suggestion and a 560 ms build in a debug
+  build, 35 µs and 50 ms in release, on the development machine.
 - **Scan review** (the mockup): suggested tags are dashed chips with "Suggested · <reason>" and a
   ✕ that dismisses them for the row; a tap accepts them (solid, with a ✕ that removes them). A
   row with a payee and no suggestion offers "＋ New tag: <payee>", which opens a sheet with the
   name prefilled and editable and a category; Create and use tags this row and the other item rows
-  with the same payee. A tag is never created without that tap. The info note about the notes is
+  with the same payee (never a row added by hand). A tag is never created without that tap. The new
+  tag takes the chosen category's color and is a transfer only when every tag of that category
+  is one (the Transfers category). A fee, tax or service row applies one suggested tag; an item
+  row one tag, or the tag set of one past expense (same item, similar, store). The info note about the notes is
   gone (decision 44). A fee row is asked as a fee, a receipt's service charge as a service row.
 - **Editor** (Add expense, Edit): while the note is typed, after a 400 ms pause
   (`EditorConstants.SUGGEST_DEBOUNCE_MILLIS`), the best three suggestions go first in the
   existing "Tags · most used" row (the Edit form: after its chosen tags), as dashed chips marked
   "Suggested". A suggestion is never picked for the user. Suggestions that stay suggested keep
-  their places while typing.
+  their places while typing. The Edit form leaves the expense being edited out of the memory, so
+  a tag just removed does not come back as suggested.
 - **No model** (decision 46): "learns from the user" is this statistical memory of the user's own
   tagged expenses, kilobytes, on the device. Tiny language models (under 10 MiB) are not useful
   for this, and in M0 a 1.7B model picked sensible tags only about 40 % of the time from tag names
@@ -82,7 +97,9 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   note; it never holds an account, reference or bank name. Decision 38 is partly superseded.
 - The old `receipt_matches::tags` is gone; its tests moved to the core with the same
   expectations. `receipt_matches` keeps the duplicate check.
-- The first suggestion after a write rebuilds the index (well under a second in release for
-  10,000 expenses); typing in the editor writes nothing, so it stays on the kept index.
+- The first suggestion after an expense or tag write rebuilds the index (about 50 ms in release for
+  10,000 expenses); settings writes and typing in the editor keep it.
+- The TEMP counter and triggers are created on the connection at the first suggestion and again
+  if they go missing; they never reach the file, so the schema stays v8.
 - A tag renamed or a history edited changes the next suggestion at once: there is nothing else to
   keep in step, and nothing to migrate.
