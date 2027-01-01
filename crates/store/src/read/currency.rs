@@ -130,6 +130,32 @@ pub fn recent_currencies(conn: &Connection, main_code: &str, limit: usize) -> Re
     Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
 }
 
+/// The rate from `from_code` to `to_code` for `rate_date`: its own, else the latest stored in the
+/// [`DAY_RATE_WINDOW_DAYS`] days before (weekends and holidays have no reference rate). A scan
+/// checks a pair's implied rate against it (decision 53).
+pub fn day_rate(
+    conn: &Connection,
+    from_code: &str,
+    to_code: &str,
+    rate_date: &str,
+) -> Result<Option<StoredRate>, StoreError> {
+    Ok(conn
+        .query_row(
+            &format!(
+                "SELECT {RATE_COLUMNS} FROM exchange_rates
+                 WHERE from_code = ?1 AND to_code = ?2 AND rate_date <= ?3
+                   AND rate_date >= date(?3, '-' || ?4 || ' days')
+                 ORDER BY rate_date DESC, fetched_at DESC LIMIT 1"
+            ),
+            params![code(from_code), code(to_code), rate_date, DAY_RATE_WINDOW_DAYS],
+            row_to_rate,
+        )
+        .optional()?)
+}
+
+/// How many days back a day's rate may come from.
+pub const DAY_RATE_WINDOW_DAYS: u32 = 7;
+
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;
@@ -216,6 +242,20 @@ mod tests {
         assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "SGD");
         insert_in(&conn, "USD");
         assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
+    }
+
+    #[test]
+    fn the_rate_of_a_day_is_its_own_or_the_latest_in_the_week_before() {
+        let conn = mem();
+        remember(&conn, "USD", "PHP", "58.00", RateSource::Ecb, "2026-12-18");
+        remember(&conn, "USD", "PHP", "58.15", RateSource::Ecb, "2026-12-25");
+        let day =
+            |date: &str| crate::read::currency::day_rate(&conn, "USD", "PHP", date).unwrap().map(|rate| rate.rate);
+        assert_eq!(day("2026-12-25").as_deref(), Some("58.15"));
+        assert_eq!(day("2026-12-27").as_deref(), Some("58.15"), "a weekend takes the last rate");
+        assert_eq!(day("2026-12-24").as_deref(), Some("58.00"));
+        assert_eq!(day("2027-01-02").as_deref(), None, "more than a week old is no day rate");
+        assert_eq!(day("2026-12-10").as_deref(), None);
     }
 
     #[test]
