@@ -1,0 +1,83 @@
+package com.wineff.akonmoney.data.tag
+
+import com.wineff.akonmoney.data.scan.toDomain
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagRowKind
+import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.ffi.ReceiptConfirmationOut
+import com.wineff.akonmoney.ffi.ReceiptParseOut
+import com.wineff.akonmoney.ffi.ReceiptVatOut
+import com.wineff.akonmoney.ffi.SuggestKindInput
+import com.wineff.akonmoney.ffi.SuggestQueryInput
+import com.wineff.akonmoney.ffi.SuggestReasonOut
+import com.wineff.akonmoney.ffi.SuggestedTagOut
+import org.junit.Test
+import java.time.LocalDate
+import kotlin.test.assertEquals
+
+class TagSuggestionMappingTest {
+    @Test
+    fun `a query crosses with its payee and its kind`() {
+        assertEquals(
+            SuggestQueryInput("Fee · MARIA", "MARIA", SuggestKindInput.FEE, null),
+            TagQuery("Fee · MARIA", "MARIA", TagRowKind.Fee).toInput(),
+        )
+        assertEquals(2814L, TagQuery("Grab to office", excludeExpenseId = 2814L).toInput().excludeExpenseId)
+        assertEquals(TagRowKind.entries.size, SuggestKindInput.entries.size)
+        TagRowKind.entries.forEach { kind ->
+            assertEquals(kind.name.uppercase(), TagQuery("", null, kind).toInput().kind.name)
+        }
+    }
+
+    @Test
+    fun `every reason code comes back with its values`() {
+        val cases =
+            listOf(
+                SuggestReasonOut.TagName to TagReason.TagName,
+                SuggestReasonOut.LearnedPayee("Meralco", 3u) to TagReason.LearnedPayee("Meralco", 3),
+                SuggestReasonOut.LearnedPayeeFee("MP2", 4u) to TagReason.LearnedPayeeFee("MP2", 4),
+                SuggestReasonOut.SameItem("2026-12-20") to TagReason.SameItem(LocalDate.of(2026, 12, 20)),
+                SuggestReasonOut.Similar("Iced tea large") to TagReason.Similar("Iced tea large"),
+                SuggestReasonOut.Store to TagReason.Store,
+            )
+        cases.forEach { (out, reason) ->
+            assertEquals(TagSuggestion(TAG_ID, reason), SuggestedTagOut(TAG_ID, out).toDomain())
+            assertEquals(null, SuggestedTagOut(TAG_ID, SuggestReasonOut.SameItem("not a date")).toDomain())
+        }
+    }
+
+    @Test
+    fun `a confirmation's payee reaches the scan`() {
+        val parsed =
+            ReceiptParseOut(
+                rows = emptyList(),
+                currencyCode = "PHP",
+                date = null,
+                time = null,
+                storeName = null,
+                totalMinor = null,
+                totalSource = null,
+                totalPrinted = false,
+                rowsSumMinor = null,
+                rowsMatchTotal = false,
+                cashMinusChangeMinor = null,
+                subtotalMinor = null,
+                serviceMinor = null,
+                taxMinor = null,
+                vatMinor = null,
+                vat = ReceiptVatOut.NOT_PRINTED,
+                discounts = emptyList(),
+                lines = emptyList(),
+                slip = false,
+                confirmation = ReceiptConfirmationOut.TRANSFER,
+                payee = "MARIA SANTOS",
+                problems = emptyList(),
+            )
+        assertEquals("MARIA SANTOS", parsed.toDomain().payee)
+    }
+
+    private companion object {
+        const val TAG_ID = 61L
+    }
+}

@@ -7,6 +7,7 @@ import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrLine
 import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanDuplicate
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
@@ -16,10 +17,12 @@ import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.model.ScanRowKind
-import com.wineff.akonmoney.domain.model.ScanTagMatch
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagRowKind
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -92,6 +95,7 @@ private class FakeImages : ScanImages {
 
 private class FakeScans(var result: ScanParse) : ScanRepository {
     val suggestCalls = mutableListOf<List<String>>()
+    val queries = mutableListOf<List<TagQuery>>()
 
     override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = result
 
@@ -99,9 +103,10 @@ private class FakeScans(var result: ScanParse) : ScanRepository {
 
     override fun sharedNoteMaxChars(): Int = MAX_SHARED
 
-    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> {
-        suggestCalls += rowNotes
-        return rowNotes.map { ScanTagSuggestion(listOf(TAG_ID), ScanTagMatch.Same) }
+    override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> {
+        suggestCalls += queries.map { it.note }
+        this.queries += queries
+        return queries.map { listOf(TagSuggestion(TAG_ID, TagReason.TagName)) }
     }
 
     override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> = emptyList()
@@ -167,7 +172,7 @@ class ScanSessionTest {
         advanceUntilIdle()
         val ready = assertIs<ScanProgress.Ready>(session.progress.value)
         assertEquals(2, ready.result.parse.rows.size)
-        assertEquals(listOf(TAG_ID), ready.result.suggestions[0]?.tagIds)
+        assertEquals(listOf(TAG_ID), ready.result.suggestions[0].map { it.tagId })
         assertEquals(listOf(listOf("CHKN ADOBO", "ICED TEA")), scans.suggestCalls)
         assertTrue(SOURCE in images.discarded)
         assertEquals(listOf(ScanReader.Automatic), images.readers)
@@ -236,13 +241,51 @@ class ScanSessionTest {
     }
 
     @Test
+    fun `a confirmation asks with its payee and its fee row as a fee`() = runTest {
+        val fee = ScanRow(ScanRowKind.Service, "Fee · MARIA", "Fee · MARIA", 1_500, null, true, emptyList())
+        scans.result =
+            parse(listOf(row("Transfer · MARIA", 100_000), fee))
+                .copy(confirmation = ScanConfirmation.Transfer, payee = "MARIA", storeName = null)
+        val session = session()
+        session.start(SOURCE, ScanCrop.Full)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                listOf(
+                    TagQuery("Transfer · MARIA", "MARIA", TagRowKind.Item),
+                    TagQuery("Fee · MARIA", "MARIA", TagRowKind.Fee),
+                ),
+            ),
+            scans.queries,
+        )
+    }
+
+    @Test
+    fun `a receipt asks without a payee and its service charge as a service row`() = runTest {
+        val service = ScanRow(ScanRowKind.Service, "SERVICE CHARGE", "SERVICE CHARGE", 4_700, null, true, emptyList())
+        scans.result = parse(listOf(row("CHKN ADOBO", 39_000), service)).copy(payee = "IGNORED")
+        val session = session()
+        session.start(SOURCE, ScanCrop.Full)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                listOf(
+                    TagQuery("CHKN ADOBO", null, TagRowKind.Item),
+                    TagQuery("SERVICE CHARGE", null, TagRowKind.Service),
+                ),
+            ),
+            scans.queries,
+        )
+    }
+
+    @Test
     fun `with suggest tags off no history lookup runs`() = runTest {
         settings.state.value = ScanSettings(suggestTags = false, reader = ScanReader.Tiny)
         val session = session()
         session.start(SOURCE, ScanCrop.Full)
         advanceUntilIdle()
         val ready = assertIs<ScanProgress.Ready>(session.progress.value)
-        assertTrue(ready.result.suggestions.all { it == null })
+        assertTrue(ready.result.suggestions.all { it.isEmpty() })
         assertTrue(scans.suggestCalls.isEmpty())
         assertEquals(listOf(ScanReader.Tiny), images.readers)
     }

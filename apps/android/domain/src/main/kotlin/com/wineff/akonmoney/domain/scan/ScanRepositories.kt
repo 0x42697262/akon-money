@@ -10,8 +10,9 @@ import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanParse
 import com.wineff.akonmoney.domain.model.ScanPreview
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
 import com.wineff.akonmoney.domain.model.ScanTotals
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import kotlinx.coroutines.flow.Flow
 
@@ -22,7 +23,7 @@ interface ScanRepository {
 
     fun sharedNoteMaxChars(): Int
 
-    suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?>
+    suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>>
 
     suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate>
 

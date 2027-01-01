@@ -19,11 +19,13 @@ import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
-import com.wineff.akonmoney.domain.model.ScanTagMatch
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -50,6 +52,7 @@ val EATING_OUT = Tag(5, "Eating Out", "#FF9500", "Food", false)
 val DRINKS = Tag(6, "Drinks", "#30B0C7", "Food", false)
 val TAXES = Tag(7, "Taxes and Fees", "#8E8E93", "Bills", false)
 val RECEIPT_DATE: LocalDate = LocalDate.of(2026, 12, 28)
+val PAST_DATE: LocalDate = LocalDate.of(2026, 12, 20)
 
 inline fun <reified T> unused(): T =
     Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
@@ -114,7 +117,9 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
     val saved = mutableListOf<List<ExpenseDraft>>()
     var saveFailure: DomainError? = null
     var duplicateNotes: Map<String, Expense> = emptyMap()
-    var suggestions: Map<String, List<Long>> = mapOf("CHKN ADOBO · 2 × ₱195" to listOf(EATING_OUT.id))
+    var suggestions: Map<String, List<TagSuggestion>> =
+        mapOf("CHKN ADOBO · 2 × ₱195" to listOf(TagSuggestion(EATING_OUT.id, TagReason.SameItem(PAST_DATE))))
+    val queries = mutableListOf<TagQuery>()
 
     override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = parse
 
@@ -125,8 +130,10 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
 
     override fun sharedNoteMaxChars(): Int = MAX_SHARED
 
-    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> =
-        rowNotes.map { note -> suggestions[note]?.let { ScanTagSuggestion(it, ScanTagMatch.Same) } }
+    override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> {
+        this.queries += queries
+        return queries.map { query -> suggestions[query.note].orEmpty() }
+    }
 
     override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> =
         queries.mapIndexedNotNull { index, query ->
@@ -202,9 +209,27 @@ object QuietNotifications : ScanNotifications {
     override fun clear() = Unit
 }
 
-fun fakeTags(): TagRepository = object : TagRepository by unused<TagRepository>() {
-    override fun tags(): Flow<List<Tag>> = flowOf(listOf(EATING_OUT, DRINKS, TAXES))
+class FakeTags(initial: List<Tag> = listOf(EATING_OUT, DRINKS, TAXES)) : TagRepository by unused<TagRepository>() {
+    val all = MutableStateFlow(initial)
+    val created = mutableListOf<TagDraft>()
+    var createFailure: DomainError? = null
+
+    override fun tags(): Flow<List<Tag>> = all
+
+    override suspend fun create(draft: TagDraft): Tag {
+        createFailure?.let { throw it }
+        created += draft
+        val tag = Tag(NEW_TAG_ID + created.size, draft.name, draft.color, draft.category, draft.isTransfer)
+        all.value = all.value + tag
+        return tag
+    }
+
+    private companion object {
+        const val NEW_TAG_ID = 100L
+    }
 }
+
+fun fakeTags(): TagRepository = FakeTags()
 
 fun fakePreferences(): PreferencesRepository = object : PreferencesRepository by unused<PreferencesRepository>() {
     override fun preferences(): Flow<Preferences> = flowOf(Preferences())

@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.scan.review
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ScanLineReason
@@ -8,12 +9,21 @@ import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.Route
 import java.time.LocalDate
 
 enum class ReviewLoad { Loading, Content, Gone, Closed }
+
+@Stable
+class NewTagActions(
+    val onName: (String) -> Unit = {},
+    val onCategory: (String) -> Unit = {},
+    val onCreate: () -> Unit = {},
+    val onCancel: () -> Unit = {},
+)
 
 @Immutable
 data class DuplicateUi(val expense: Expense, val choice: DuplicateChoice)
@@ -31,6 +41,8 @@ data class ReviewRowUi(
     val flag: ScanRowFlag?,
     val tags: List<Tag>,
     val suggested: Boolean,
+    val reason: TagReason?,
+    val newTag: String?,
     val duplicate: DuplicateUi?,
     val noteShortened: Boolean,
     val selected: Boolean,
@@ -57,6 +69,8 @@ sealed interface ReviewDialog {
     data object Adjust : ReviewDialog
 
     data class Tags(val rowIds: List<Long>) : ReviewDialog
+
+    data class NewTag(val rowId: Long, val name: String, val category: String) : ReviewDialog
 }
 
 @Immutable
@@ -84,22 +98,36 @@ data class ReviewState(
     val highlighted: Long? = null,
     val saving: Boolean = false,
     val suggestTags: Boolean = true,
-    val genericNotes: Boolean = false,
     val dialog: ReviewDialog? = null,
     val tagGroups: List<TagGroup> = emptyList(),
+    val categories: List<String> = emptyList(),
     val picker: TagPickerState? = null,
 ) {
     val canSave: Boolean get() = savedCount > 0 && !saving
 }
 
-enum class ReviewMessage { RowDeleted, DatesSet, DuplicatesSkipped, TagSet, RowAdded, RowUpdated, LineAdded }
+enum class ReviewMessage {
+    RowDeleted,
+    DatesSet,
+    DuplicatesSkipped,
+    TagSet,
+    RowAdded,
+    RowUpdated,
+    LineAdded,
+    TagCreated,
+}
 
 sealed interface ReviewEvent {
     data class Saved(val expenses: List<Expense>) : ReviewEvent
 
     data class Error(val code: ErrorCode) : ReviewEvent
 
-    data class Message(val kind: ReviewMessage, val count: Int = 0, val date: LocalDate? = null) : ReviewEvent
+    data class Message(
+        val kind: ReviewMessage,
+        val count: Int = 0,
+        val date: LocalDate? = null,
+        val name: String? = null,
+    ) : ReviewEvent
 
     data class Navigate(val route: Route) : ReviewEvent
 

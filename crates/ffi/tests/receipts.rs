@@ -6,9 +6,9 @@ use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
     OcrPageInput, OcrPointInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut,
-    ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, TagMatchOut,
+    ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput, SuggestQueryInput, SuggestReasonOut,
 };
-use akon_ffi::records::NewExpenseInput;
+use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
 use store::error::ErrorCode;
 
@@ -101,17 +101,27 @@ fn the_row_note_puts_the_shared_note_first_and_shortens_only_the_row() {
     assert_eq!(receipt_shared_note_max_chars(), 59);
 }
 
+const LIMIT: u32 = 3;
+
+fn item(note: &str) -> SuggestQueryInput {
+    SuggestQueryInput { note: note.into(), payee: None, kind: SuggestKindInput::Item, exclude_expense_id: None }
+}
+
 #[test]
 fn tags_and_duplicates_come_from_the_history() {
     let store = store("history");
     let past = store.create_expense(draft(39_000, "Kusina Verde · CHKN ADOBO", vec![0, 72]), MANILA.into()).unwrap();
 
-    let tags = store.suggest_tags(vec!["CHKN ADOBO · 2 × ₱195".into(), "HALO-HALO".into()], None).unwrap();
-    let first = tags[0].clone().unwrap();
-    assert_eq!((first.tag_ids, first.matched, first.expense_id), (vec![0, 72], TagMatchOut::Same, past.id));
-    assert!(tags[1].is_none());
-    let by_store = store.suggest_tags(vec!["HALO-HALO".into()], Some("Kusina Verde".into())).unwrap();
-    assert_eq!(by_store[0].clone().unwrap().matched, TagMatchOut::Store);
+    let tags =
+        store.suggest_tags(vec![item("CHKN ADOBO · 2 × ₱195"), item("HALO-HALO")], None, MANILA.into(), LIMIT).unwrap();
+    let same: Vec<_> = tags[0].iter().map(|found| (found.tag_id, found.reason.clone())).collect();
+    let date = SuggestReasonOut::SameItem { date: "2026-12-28".into() };
+    assert_eq!(same, [(0, date.clone()), (72, date)]);
+    assert!(tags[1].is_empty());
+    assert!(past.id > 0);
+    let by_store =
+        store.suggest_tags(vec![item("HALO-HALO")], Some("Kusina Verde".into()), MANILA.into(), LIMIT).unwrap();
+    assert_eq!(by_store[0][0].reason, SuggestReasonOut::Store);
 
     let query = |spent_at: &str| DuplicateQueryInput {
         amount_minor: 39_000,
@@ -287,6 +297,9 @@ fn confirmation(status: &str) -> OcrPageInput {
     let lines = vec![
         line(status, 0, 280.0),
         line("PHP 1,250.00", 1, 300.0),
+        line("To", 6, 40.0),
+        amount("MARIA SANTOS", 6),
+        line("Acct. No.: 000111222333", 7, 40.0),
         line("Transfer Amount", 2, 40.0),
         amount("PHP 1,250.00", 2),
         line("Transfer Fee", 3, 40.0),
@@ -306,14 +319,55 @@ fn a_transfer_confirmation_crosses_as_one_row_and_a_fee_row() {
         parsed.rows.iter().map(|row| (row.kind, row.note.as_str(), row.amount_minor, row.included)).collect();
     assert_eq!(
         rows,
-        [(ReceiptRowKindOut::Item, "Transfer", 125_000, true), (ReceiptRowKindOut::Service, "Fee", 1_500, true)]
+        [
+            (ReceiptRowKindOut::Item, "Transfer · MARIA SANTOS", 125_000, true),
+            (ReceiptRowKindOut::Service, "Fee · MARIA SANTOS", 1_500, true)
+        ]
     );
+    assert_eq!(parsed.payee.as_deref(), Some("MARIA SANTOS"));
     let reasons: Vec<_> = parsed.lines.iter().map(|line| (line.amount_minor, line.reason)).collect();
     assert_eq!(reasons, [(125_000, ReceiptLineReasonOut::Repeated), (126_500, ReceiptLineReasonOut::Total)]);
     assert!(parsed.total_printed && parsed.rows_match_total);
     assert_eq!(parsed.store_name, None);
     assert_eq!(parsed.confirmation, Some(ReceiptConfirmationOut::Transfer));
-    assert_eq!(parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap().confirmation, None);
+    let receipt = parse_receipt(page(), MANILA.into(), "PHP".into()).unwrap();
+    assert_eq!((receipt.confirmation, receipt.payee), (None, None));
+}
+
+fn tag(name: &str) -> NewTagInput {
+    NewTagInput { id: None, name: name.into(), color: "#8E8E93".into(), category: "Other".into(), is_transfer: false }
+}
+
+#[test]
+fn a_scanned_fee_learns_per_payee_and_every_reason_crosses_as_a_code() {
+    let store = store("fee-memory");
+    let fees = store.list_tags().unwrap().into_iter().find(|tag| tag.name == "Fees").unwrap();
+    let bank = store.create_tag(tag("Bank Fees")).unwrap();
+    let mp2 = store.create_tag(tag("MP2")).unwrap();
+    let fee = || SuggestQueryInput {
+        note: "Fee · Pag-IBIG MP2".into(),
+        payee: Some("Pag-IBIG MP2".into()),
+        kind: SuggestKindInput::Fee,
+        exclude_expense_id: None,
+    };
+    let amount = SuggestQueryInput {
+        note: "Transfer · Pag-IBIG MP2".into(),
+        payee: Some("Pag-IBIG MP2".into()),
+        kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
+    };
+    let first = store.suggest_tags(vec![fee(), amount.clone()], None, MANILA.into(), LIMIT).unwrap();
+    assert_eq!((first[0][0].tag_id, first[0][0].reason.clone()), (fees.id, SuggestReasonOut::TagName));
+    assert_eq!((first[1][0].tag_id, first[1][0].reason.clone()), (mp2.id, SuggestReasonOut::TagName));
+    assert!(first.iter().all(|row| row.len() <= LIMIT as usize));
+
+    store.create_expense(draft(1_500, "Fee · Pag-IBIG MP2", vec![bank.id]), MANILA.into()).unwrap();
+    store.create_expense(draft(1_500, "Fee · Pag-IBIG MP2", vec![bank.id]), MANILA.into()).unwrap();
+    let learned = store.suggest_tags(vec![fee()], None, MANILA.into(), LIMIT).unwrap();
+    assert_eq!(learned[0][0].tag_id, bank.id);
+    assert_eq!(learned[0][0].reason, SuggestReasonOut::LearnedPayeeFee { payee: "Pag-IBIG MP2".into(), count: 2 });
+    let zone = store.suggest_tags(vec![fee()], None, "Mars/Olympus".into(), LIMIT).unwrap_err();
+    assert_eq!(code(zone), ErrorCode::ZoneUnknown { zone_id: "Mars/Olympus".into() });
 }
 
 #[test]
@@ -326,4 +380,32 @@ fn a_failed_transfer_and_money_received_cross_unchecked_with_their_codes() {
         assert!(parsed.rows.iter().all(|row| !row.included && row.flags == [flag]), "{status}");
         assert!(parsed.problems.contains(&problem), "{status}: {:?}", parsed.problems);
     }
+}
+
+#[test]
+fn a_restored_backup_is_what_the_next_suggestion_reads() {
+    let store = store("restore-cache");
+    let electricity = 21;
+    let internet = 23;
+    store.create_expense(draft(312_000, "Meralco", vec![electricity]), MANILA.into()).unwrap();
+    let ids = |store: &Store| -> Vec<i64> {
+        store.suggest_tags(vec![item("Meralco")], None, MANILA.into(), LIMIT).unwrap()[0]
+            .iter()
+            .map(|found| found.tag_id)
+            .collect()
+    };
+    assert_eq!(ids(&store), [electricity]);
+    let dir = std::env::temp_dir().join(format!("akon_ffi_receipts_{}_restore-cache-copy", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let backup = dir.join("backup.db").to_string_lossy().to_string();
+    if std::path::Path::new(&backup).exists() {
+        std::fs::remove_file(&backup).unwrap();
+    }
+    store.snapshot_db(backup.clone()).unwrap();
+    for _ in 0..3 {
+        store.create_expense(draft(150_000, "Meralco", vec![internet]), MANILA.into()).unwrap();
+    }
+    assert_eq!(ids(&store)[0], internet);
+    store.restore_db(backup).unwrap();
+    assert_eq!(ids(&store), [electricity], "the kept index never outlives a restore");
 }

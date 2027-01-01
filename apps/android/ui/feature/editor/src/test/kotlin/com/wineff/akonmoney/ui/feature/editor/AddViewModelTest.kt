@@ -12,6 +12,9 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
@@ -27,8 +30,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.time.Clock
@@ -216,6 +221,52 @@ class AddViewModelTest {
         advanceUntilIdle()
 
         assertEquals("24", viewModel.state.value.draft?.expression)
+    }
+
+    @Test
+    fun `while a note is typed the core's suggestions go first in the row after a pause`() = runTest(dispatcher) {
+        val tags =
+            FakeTagRepository(
+                suggestions =
+                mapOf(
+                    "Meralco" to listOf(TagSuggestion(COFFEE.id, TagReason.LearnedPayee("Meralco", 3))),
+                    "Meralco bill" to
+                        listOf(
+                            TagSuggestion(TRANSPORT.id, TagReason.TagName),
+                            TagSuggestion(COFFEE.id, TagReason.SameItem(TODAY)),
+                        ),
+                ),
+            )
+        val viewModel = AddViewModel(SavedStateHandle(), ExpenseSeed(), expenses, tags, currency, preferences, CLOCK)
+        collecting(viewModel)
+        viewModel.loaded()
+        viewModel.setNote("M")
+        viewModel.setNote("Mer")
+        viewModel.setNote("Meralco")
+        advanceTimeBy(EditorConstants.SUGGEST_DEBOUNCE_MILLIS / 2)
+        runCurrent()
+        assertTrue(tags.asked.isEmpty(), "nothing is asked while typing")
+        assertTrue(viewModel.state.value.suggestedIds.isEmpty())
+        advanceUntilIdle()
+        assertEquals(listOf(TagQuery("Meralco")), tags.asked)
+        assertEquals(listOf(COFFEE, FOOD, TRANSPORT), viewModel.state.value.chipTags)
+        assertEquals(setOf(COFFEE.id), viewModel.state.value.suggestedIds)
+        assertTrue(viewModel.state.value.draft!!.tagIds.isEmpty(), "a suggestion is never picked for the user")
+
+        viewModel.setNote("Meralco bill")
+        advanceUntilIdle()
+        assertEquals(
+            listOf(COFFEE, TRANSPORT, FOOD),
+            viewModel.state.value.chipTags,
+            "a kept suggestion keeps its place",
+        )
+        assertEquals(setOf(COFFEE.id, TRANSPORT.id), viewModel.state.value.suggestedIds)
+
+        viewModel.toggleTag(COFFEE.id)
+        viewModel.setNote("")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.suggestedIds.isEmpty())
+        assertEquals(listOf(COFFEE.id), viewModel.state.value.draft!!.tagIds)
     }
 
     @Test

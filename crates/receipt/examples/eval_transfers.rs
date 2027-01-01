@@ -15,7 +15,9 @@
 //! Scored per screenshot: the kind (an expense confirmation or not), the amount (a checked
 //! item row of the labeled amount), the fee (a checked row of a labeled fee above zero, none
 //! otherwise), the date, no checked row beyond the amount and the fee, and, for screenshots
-//! that are not an expense, no checked confirmation row.
+//! that are not an expense, no checked confirmation row. The payee (decision 39) is counted
+//! against the label's redacted recipient name: found, the same as the label, and never with
+//! four digits in a row or a bank word.
 
 use std::path::PathBuf;
 
@@ -60,6 +62,17 @@ struct Score {
     received_or_failed: usize,
     unchecked_rows: usize,
     accounted: usize,
+    payee_found: usize,
+    payee_labeled: usize,
+    payee_same: usize,
+    payee_unsafe: usize,
+}
+
+const BANK_WORDS: &[&str] = &["BANK", "WALLET", "CORPORATION"];
+const MAX_DIGIT_RUN: usize = 3;
+
+fn digit_run(text: &str) -> usize {
+    text.split(|ch: char| !ch.is_ascii_digit()).map(str::len).max().unwrap_or(0)
 }
 
 fn main() {
@@ -101,6 +114,16 @@ fn main() {
             continue;
         }
         score.expenses += 1;
+        let labeled =
+            label["recipient_name"].as_str().filter(|_| label["recipient_name_present"].as_bool() == Some(true));
+        score.payee_labeled += usize::from(labeled.is_some());
+        if let Some(payee) = parsed.payee.as_deref() {
+            score.payee_found += 1;
+            score.payee_same += usize::from(labeled == Some(payee));
+            let upper = payee.to_uppercase();
+            score.payee_unsafe +=
+                usize::from(digit_run(payee) > MAX_DIGIT_RUN || BANK_WORDS.iter().any(|word| upper.contains(word)));
+        }
         let amount = to_minor(&label["amount"]);
         let fee = to_minor(&label["fee"]).filter(|fee| *fee > 0);
         let amount_row = checked.iter().position(|row| row.kind == RowKind::Item && Some(row.amount_minor) == amount);
@@ -146,4 +169,7 @@ fn main() {
     println!("| others with any checked row (receipt rules) | {}/{} |", score.others_any_checked, score.others);
     println!("| unchecked rows in all | {} |", score.unchecked_rows);
     println!("| every amount accounted for (decision 33) | {}/{shots} |", score.accounted);
+    println!("| payee in the note (decision 39) | {}/{} |", score.payee_found, score.expenses);
+    println!("| payee as labeled | {}/{} labeled with a recipient |", score.payee_same, score.payee_labeled);
+    println!("| payee with an account number or a bank word | {} |", score.payee_unsafe);
 }

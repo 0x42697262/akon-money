@@ -12,5 +12,6 @@ object ScanConstants {
     const val DEFAULT_EXPONENT = 2
     const val PREVIEW_SIDE = 1600
     const val CROP_INSET = 0.04f
+    const val NEW_TAG_COLOR = "#8E8E93"
     val DEFAULT_TIME: LocalTime = LocalTime.NOON
 }

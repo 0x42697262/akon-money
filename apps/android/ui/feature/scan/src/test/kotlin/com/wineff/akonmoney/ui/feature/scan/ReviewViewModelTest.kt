@@ -12,6 +12,12 @@ import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagRowKind
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.ui.core.navigation.DraftResult
@@ -77,6 +83,25 @@ class ReviewViewModelTest {
         return viewModel
     }
 
+    private fun TestScope.loadedWith(tags: FakeTags): ReviewViewModel {
+        val session = scanned()
+        dispatcher.scheduler.advanceUntilIdle()
+        val viewModel =
+            ReviewViewModel(
+                SavedStateHandle(),
+                session,
+                scans,
+                settings,
+                tags,
+                fakePreferences(),
+                fakeCurrency(),
+                CLOCK,
+            )
+        backgroundScope.launch { viewModel.state.collect {} }
+        advanceUntilIdle()
+        return viewModel
+    }
+
     private fun TestScope.loaded(saved: SavedStateHandle = SavedStateHandle()): ReviewViewModel {
         val session = scanned()
         dispatcher.scheduler.advanceUntilIdle()
@@ -124,7 +149,6 @@ class ReviewViewModelTest {
                     )
             val sent = loaded().state.value
             assertEquals(listOf("Transfer", "Fee"), sent.rows.map { it.title })
-            assertTrue(sent.genericNotes)
             assertEquals("₱1,515.00", sent.sumText)
             assertEquals("", sent.sharedNote)
             assertEquals(listOf(ScanLineReason.Repeated), sent.notUsed.map { it.reason })
@@ -144,8 +168,155 @@ class ReviewViewModelTest {
         }
 
     @Test
-    fun `a receipt's notes are as printed`() = runTest(dispatcher) {
-        assertEquals(false, loaded().state.value.genericNotes)
+    fun `a suggestion carries its reason, a tap accepts it and the cross dismisses it for good`() =
+        runTest(dispatcher) {
+            val viewModel = loaded()
+            val first = viewModel.state.value.rows.first()
+            assertEquals(TagReason.SameItem(PAST_DATE), first.reason)
+            viewModel.acceptSuggestion(first.id)
+            advanceUntilIdle()
+            val accepted = viewModel.state.value.rows.first()
+            assertEquals(listOf(EATING_OUT) to false, accepted.tags to accepted.suggested)
+            assertNull(accepted.reason)
+            viewModel.removeTags(first.id)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.rows.first().tags.isEmpty())
+
+            val again = loaded()
+            again.dismissSuggestion(1)
+            advanceUntilIdle()
+            val dismissed = again.state.value.rows.first()
+            assertTrue(dismissed.tags.isEmpty() && !dismissed.suggested && dismissed.reason == null)
+            again.setSuggestTags(false)
+            again.setSuggestTags(true)
+            advanceUntilIdle()
+            assertTrue(again.state.value.rows.first().tags.isEmpty(), "a dismissed suggestion never comes back")
+        }
+
+    @Test
+    fun `a confirmation offers a new tag named for its payee, and creating it tags the payee's rows`() =
+        runTest(dispatcher) {
+            val tags = FakeTags()
+            scans.parse =
+                receipt(
+                    listOf(
+                        row("Payment · SPX Express", 74_900),
+                        row("Fee · SPX Express", 1_500, ScanRowKind.Service),
+                    ),
+                    null,
+                ).copy(storeName = null, confirmation = ScanConfirmation.Payment, payee = "SPX Express")
+            scans.suggestions = mapOf("Fee · SPX Express" to listOf(TagSuggestion(TAXES.id, TagReason.TagName)))
+            val viewModel = loadedWith(tags)
+            assertEquals(
+                listOf(
+                    TagQuery("Payment · SPX Express", "SPX Express", TagRowKind.Item),
+                    TagQuery("Fee · SPX Express", "SPX Express", TagRowKind.Fee),
+                ),
+                scans.queries,
+            )
+            val rows = viewModel.state.value.rows
+            assertEquals("SPX Express", rows[0].newTag)
+            assertNull(rows[1].newTag, "a fee row never offers the payee's tag")
+            assertEquals(TagReason.TagName, rows[1].reason)
+
+            viewModel.openNewTag(rows[0].id)
+            advanceUntilIdle()
+            val sheet = assertIs<ReviewDialog.NewTag>(viewModel.state.value.dialog)
+            assertEquals("SPX Express", sheet.name)
+            viewModel.setNewTagName("Shipping")
+            viewModel.setNewTagCategory("Bills")
+            viewModel.events.test {
+                viewModel.createNewTag()
+                assertEquals(ReviewEvent.Message(ReviewMessage.TagCreated, name = "Shipping"), awaitItem())
+            }
+            advanceUntilIdle()
+            assertEquals(listOf(TagDraft("Shipping", TAXES.color, "Bills", false)), tags.created)
+            val state = viewModel.state.value
+            assertNull(state.dialog)
+            assertEquals(listOf("Shipping"), state.rows[0].tags.map { it.name })
+            assertEquals(false, state.rows[0].suggested)
+            assertEquals(listOf(TAXES), state.rows[1].tags, "the fee row keeps its own suggestion")
+        }
+
+    @Test
+    fun `a fee row shows one suggested tag even when several tags are named for fees`() = runTest(dispatcher) {
+        scans.parse =
+            receipt(listOf(row("Transfer · ANA", 50_000), row("Fee · ANA", 1_500, ScanRowKind.Service)), null)
+                .copy(storeName = null, confirmation = ScanConfirmation.Transfer, payee = "ANA")
+        scans.suggestions =
+            mapOf(
+                "Fee · ANA" to
+                    listOf(TagSuggestion(TAXES.id, TagReason.TagName), TagSuggestion(DRINKS.id, TagReason.TagName)),
+                "Transfer · ANA" to
+                    listOf(
+                        TagSuggestion(EATING_OUT.id, TagReason.TagName),
+                        TagSuggestion(DRINKS.id, TagReason.TagName),
+                    ),
+            )
+        val rows = loaded().state.value.rows
+        assertEquals(listOf(listOf(EATING_OUT), listOf(TAXES)), rows.map { it.tags })
+    }
+
+    @Test
+    fun `a new tag goes only to the rows of the same payee, never to a row added by hand`() = runTest(dispatcher) {
+        val tags = FakeTags()
+        scans.parse =
+            receipt(listOf(row("Transfer · ANA", 50_000)), null)
+                .copy(storeName = null, confirmation = ScanConfirmation.Transfer, payee = "ANA")
+        val viewModel = loadedWith(tags)
+        viewModel.onDraftResult(DraftResult(DraftTarget(FIRST_SCAN_KEY), ExpenseSeed(note = "Snacks"), 20_000))
+        advanceUntilIdle()
+        assertEquals(2, viewModel.state.value.rows.size)
+        viewModel.openNewTag(1)
+        viewModel.createNewTag()
+        advanceUntilIdle()
+        val rows = viewModel.state.value.rows
+        assertEquals(listOf("ANA"), rows[0].tags.map { it.name })
+        assertTrue(rows[1].tags.isEmpty(), "the row added by hand has no payee")
+    }
+
+    @Test
+    fun `a new tag is a transfer only in a category whose tags are all transfers`() = runTest(dispatcher) {
+        val loan = Tag(8, "Loan", "#AAAAAA", "Bills", true)
+        val savings = Tag(9, "Savings", "#5856D6", "Transfers", true)
+        val tags = FakeTags(listOf(loan, TAXES, savings))
+        scans.parse =
+            receipt(listOf(row("Transfer · ANA", 50_000), row("Transfer · ANA", 60_000)), null)
+                .copy(storeName = null, confirmation = ScanConfirmation.Transfer, payee = "ANA")
+        val viewModel = loadedWith(tags)
+        viewModel.openNewTag(1)
+        viewModel.setNewTagCategory("Bills")
+        viewModel.createNewTag()
+        advanceUntilIdle()
+        viewModel.removeTags(2)
+        viewModel.openNewTag(2)
+        viewModel.setNewTagName("Sent to Ana")
+        viewModel.setNewTagCategory("Transfers")
+        viewModel.createNewTag()
+        advanceUntilIdle()
+        viewModel.openNewTag(2)
+        viewModel.setNewTagName("Ana misc")
+        viewModel.setNewTagCategory("Other")
+        viewModel.createNewTag()
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), tags.created.map { it.isTransfer })
+        assertEquals(listOf(loan.color, savings.color, ScanConstants.NEW_TAG_COLOR), tags.created.map { it.color })
+    }
+
+    @Test
+    fun `a tag that cannot be created keeps the sheet open and says why`() = runTest(dispatcher) {
+        val tags = FakeTags().apply { createFailure = DomainError.Validation(ErrorCode.TagNameTaken, "taken") }
+        scans.parse =
+            receipt(listOf(row("Transfer · ANA", 50_000)), null)
+                .copy(storeName = null, confirmation = ScanConfirmation.Transfer, payee = "ANA")
+        val viewModel = loadedWith(tags)
+        viewModel.openNewTag(1)
+        viewModel.events.test {
+            viewModel.createNewTag()
+            assertEquals(ReviewEvent.Error(ErrorCode.TagNameTaken), awaitItem())
+        }
+        assertIs<ReviewDialog.NewTag>(viewModel.state.value.dialog)
+        assertTrue(viewModel.state.value.rows.single().tags.isEmpty())
     }
 
     @Test

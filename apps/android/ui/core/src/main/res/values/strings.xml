@@ -261,4 +261,22 @@
     <string name="restore_signed_in">You’re signed in to sync, so restoring replaces the data on all your signed-in devices.</string>
     <string name="restore_signed_in_settings_and_rates">This backup is from before settings and saved exchange rates were kept, so they will be reset on all devices.</string>
     <string name="restore_signed_in_rates">This backup is from before saved exchange rates were kept, so they will be reset on all devices.</string>
+    <string name="tag_suggested">Suggested</string>
+    <string name="tag_suggested_reason">Suggested · %1$s</string>
+    <string name="tag_reason_tag_name">your tag name</string>
+    <plurals name="tag_reason_learned_payee">
+        <item quantity="one">you used this for %1$s (%2$d time)</item>
+        <item quantity="other">you used this for %1$s (%2$d times)</item>
+    </plurals>
+    <plurals name="tag_reason_learned_payee_fee">
+        <item quantity="one">you used this for %1$s fees (%2$d time)</item>
+        <item quantity="other">you used this for %1$s fees (%2$d times)</item>
+    </plurals>
+    <string name="tag_reason_same_item">same item as %1$s</string>
+    <string name="tag_reason_similar">similar to “%1$s”</string>
+    <string name="tag_reason_store">same store as before</string>
+    <string name="tag_new">New tag: %1$s</string>
+    <string name="tag_pick">Pick a tag</string>
+    <string name="tag_dismiss_suggestion">Dismiss suggestion</string>
+    <string name="tag_remove_tags">Remove tags</string>
 </resources>

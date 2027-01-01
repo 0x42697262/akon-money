@@ -5,6 +5,7 @@
 //! - [`input`]: the OCR page (PaddleOCR's lines with boxes).
 //! - [`parse`]: the parser and its reconciliation (the M0 prototype's rules, ported).
 //! - `confirm`: single-transaction confirmations (bank and e-wallet transfer screenshots).
+//! - `payee`: the payee or biller a confirmation names (decision 39).
 //! - [`note`]: the row note ("Item · 2 × ₱195") and the "note for every row" prefix.
 //! - [`text`]: the item-text normalization the store's history matching uses.
 //! - [`money`]: amounts straight to minor units.
@@ -31,6 +32,7 @@ pub mod money;
 pub mod note;
 pub mod parse;
 mod pattern;
+mod payee;
 pub mod review;
 mod rows;
 mod rules;

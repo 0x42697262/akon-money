@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
@@ -59,6 +60,7 @@ data class EditState(
     val rate: RateState = RateState.Same,
     val conversion: Conversion? = null,
     val selectedTags: List<Tag> = emptyList(),
+    val suggestedTags: List<Tag> = emptyList(),
     val tagGroups: List<TagGroup> = emptyList(),
     val currencies: List<Currency> = emptyList(),
     val info: EditInfo? = null,
@@ -97,7 +99,18 @@ class EditViewModel(
             ->
             Preview(draft, amount, rate, main, extra.first, extra.second)
         }
-    private val extras = combine(tagData, allCurrencies, info, dialog, saving, ::Extras)
+    private val suggestions =
+        noteSuggestions(tags, expenseId).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val extras =
+        combine(combine(tagData, suggestions, ::Pair), allCurrencies, info, dialog, saving) {
+                tagInfo,
+                currencies,
+                shown,
+                open,
+                busy,
+            ->
+            Extras(tagInfo.first, currencies, shown, open, busy, tagInfo.second)
+        }
 
     val state: StateFlow<EditState> =
         combine(preview, extras) { preview, extras ->
@@ -115,6 +128,8 @@ class EditViewModel(
                 rate = preview.rate,
                 conversion = preview.conversion,
                 selectedTags = current.tagIds.mapNotNull { byId[it] },
+                suggestedTags =
+                extras.suggestions.filterNot { it.tagId in current.tagIds }.mapNotNull { byId[it.tagId] },
                 tagGroups = tagGroups(allTags, prefs.categories),
                 currencies = extras.currencies,
                 info = extras.info,
@@ -303,5 +318,6 @@ class EditViewModel(
         val info: EditInfo?,
         val dialog: EditorDialog?,
         val saving: Boolean,
+        val suggestions: List<TagSuggestion>,
     )
 }

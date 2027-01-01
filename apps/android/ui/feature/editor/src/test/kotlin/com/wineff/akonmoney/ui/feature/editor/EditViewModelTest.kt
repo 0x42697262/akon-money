@@ -6,6 +6,9 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
@@ -96,6 +99,42 @@ class EditViewModelTest {
     }
 
     private suspend fun EditViewModel.loaded(): EditState = state.first { it.load != LoadState.Loading }
+
+    @Test
+    fun `the edit form offers the core's suggestions for its note beside the chosen tags`() = runTest(dispatcher) {
+        val tags =
+            FakeTagRepository(
+                suggestions =
+                mapOf(
+                    "Grab to office" to
+                        listOf(
+                            TagSuggestion(TRANSPORT.id, TagReason.SameItem(TODAY)),
+                            TagSuggestion(COFFEE.id, TagReason.TagName),
+                        ),
+                ),
+            )
+        val viewModel =
+            EditViewModel(
+                SavedStateHandle(),
+                GRAB_ID,
+                null,
+                expenses,
+                tags,
+                FakeCurrencyRepository(),
+                preferences,
+                CLOCK,
+            )
+        collecting(viewModel)
+        viewModel.loaded()
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPORT), viewModel.state.value.selectedTags)
+        assertEquals(listOf(COFFEE), viewModel.state.value.suggestedTags, "a chosen tag is not offered again")
+        assertEquals(listOf(TagQuery("Grab to office", excludeExpenseId = GRAB_ID)), tags.asked)
+        viewModel.toggleTag(COFFEE.id)
+        advanceUntilIdle()
+        assertEquals(listOf(TRANSPORT, COFFEE), viewModel.state.value.selectedTags)
+        assertTrue(viewModel.state.value.suggestedTags.isEmpty())
+    }
 
     @Test
     fun `loads the expense into a clean draft`() = runTest(dispatcher) {

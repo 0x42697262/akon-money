@@ -8,7 +8,6 @@ import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
-import com.wineff.akonmoney.domain.model.ScanTagMatch
 import com.wineff.akonmoney.domain.model.ScanVat
 import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanSettings
@@ -19,7 +18,6 @@ import com.wineff.akonmoney.ffi.ReceiptProblemOut
 import com.wineff.akonmoney.ffi.ReceiptRowFlagOut
 import com.wineff.akonmoney.ffi.ReceiptRowKindOut
 import com.wineff.akonmoney.ffi.ReceiptVatOut
-import com.wineff.akonmoney.ffi.TagMatchOut
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -32,7 +30,6 @@ class ScanMappingTest {
         assertEquals(ScanProblem.entries, ReceiptProblemOut.entries.map { sameNamed<ScanProblem>(it) })
         assertEquals(ScanRowKind.entries, ReceiptRowKindOut.entries.map { sameNamed<ScanRowKind>(it) })
         assertEquals(ScanVat.entries, ReceiptVatOut.entries.map { sameNamed<ScanVat>(it) })
-        assertEquals(ScanTagMatch.entries, TagMatchOut.entries.map { sameNamed<ScanTagMatch>(it) })
         assertEquals(ScanDuplicateMatch.entries, DuplicateMatchOut.entries.map { sameNamed<ScanDuplicateMatch>(it) })
         assertEquals(
             ScanConfirmation.entries,

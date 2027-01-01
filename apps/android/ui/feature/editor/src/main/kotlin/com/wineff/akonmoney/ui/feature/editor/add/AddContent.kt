@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.ErrorScreen
+import com.wineff.akonmoney.ui.core.components.SuggestedTagChip
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.state.LoadState
 import com.wineff.akonmoney.ui.core.theme.amount
@@ -53,6 +54,7 @@ import com.wineff.akonmoney.ui.feature.editor.NoteField
 import com.wineff.akonmoney.ui.feature.editor.R
 import com.wineff.akonmoney.ui.feature.editor.RepeatChip
 import com.wineff.akonmoney.ui.feature.editor.RepeatItem
+import com.wineff.akonmoney.ui.feature.editor.SuggestedLabel
 import com.wineff.akonmoney.ui.feature.editor.TagChip
 import com.wineff.akonmoney.ui.feature.editor.amountMedium
 import com.wineff.akonmoney.ui.feature.editor.conversionColor
@@ -298,9 +300,16 @@ private fun TagsRow(state: AddState, draft: Draft, actions: AddActions) {
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(ChipSpacing),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            state.chipTags.forEach { tag ->
-                TagChip(tag = tag, selected = tag.id in draft.tagIds, onClick = { actions.onToggleTag(tag.id) })
+            state.chipTags.forEachIndexed { index, tag ->
+                val suggested = tag.id in state.suggestedIds
+                if (suggested && index == 0) SuggestedLabel()
+                if (suggested && tag.id !in draft.tagIds) {
+                    SuggestedTagChip(tag = tag, onClick = { actions.onToggleTag(tag.id) })
+                } else {
+                    TagChip(tag = tag, selected = tag.id in draft.tagIds, onClick = { actions.onToggleTag(tag.id) })
+                }
             }
             AssistChip(
                 onClick = actions.onAllTags,

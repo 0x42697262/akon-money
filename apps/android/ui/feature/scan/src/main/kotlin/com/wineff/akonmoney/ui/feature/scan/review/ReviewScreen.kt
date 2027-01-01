@@ -98,6 +98,10 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
         onToggleSelected = viewModel::toggleSelection,
         onToggleIncluded = viewModel::toggleIncluded,
         onTag = viewModel::openTags,
+        onAccept = viewModel::acceptSuggestion,
+        onDismissSuggestion = viewModel::dismissSuggestion,
+        onRemoveTags = viewModel::removeTags,
+        onNewTag = viewModel::openNewTag,
         onSkip = viewModel::skipDuplicate,
         onKeep = viewModel::keepDuplicate,
         onDelete = viewModel::deleteRow,
@@ -172,6 +176,8 @@ private fun messageText(resources: Resources, event: ReviewEvent.Message, locale
         ReviewMessage.RowAdded, ReviewMessage.LineAdded -> resources.getString(R.string.review_row_added)
 
         ReviewMessage.RowUpdated -> resources.getString(R.string.review_row_updated)
+
+        ReviewMessage.TagCreated -> resources.getString(R.string.review_tag_created, event.name.orEmpty())
     }
 
 @Composable
@@ -227,7 +233,26 @@ private fun ReviewDialogs(state: ReviewState, viewModel: ReviewViewModel) {
             )
         }
 
+        is ReviewDialog.NewTag -> NewTagDialog(dialog, state.categories, viewModel)
+
         null -> Unit
+    }
+}
+
+@Composable
+private fun NewTagDialog(dialog: ReviewDialog.NewTag, categories: List<String>, viewModel: ReviewViewModel) {
+    AdaptiveSheet(onDismissRequest = viewModel::dismissDialog) {
+        NewTagContent(
+            sheet = dialog,
+            categories = categories,
+            actions =
+            NewTagActions(
+                onName = viewModel::setNewTagName,
+                onCategory = viewModel::setNewTagCategory,
+                onCreate = viewModel::createNewTag,
+                onCancel = viewModel::dismissDialog,
+            ),
+        )
     }
 }
 

@@ -29,6 +29,8 @@ use store::error::ErrorCode;
 pub struct Store {
     conn: Mutex<Connection>,
     path: Mutex<String>,
+    /// The tag-suggestion index, kept between calls (always locked after `conn`).
+    suggestions: Mutex<store::read::tag_suggestions::Cache>,
 }
 
 fn zone_of(zone_id: &str) -> Result<LocalZone, FfiError> {
@@ -113,7 +115,7 @@ impl Store {
     /// A store whose brand-new database starts with the legacy seed, for the tests written against it.
     pub(crate) fn open_with_legacy_seed(path: String) -> Result<Self, FfiError> {
         let conn = store::db::open_with(&path, now(), store::db::StarterTags::LegacySeed)?;
-        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
+        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path), suggestions: Mutex::default() })
     }
 }
 
@@ -122,7 +124,7 @@ impl Store {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Self, FfiError> {
         let conn = store::db::open(&path, now())?;
-        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path) })
+        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path), suggestions: Mutex::default() })
     }
 
     /// How many expenses are "pending rebase" (§7.5): positive, in another main currency than the
@@ -363,7 +365,9 @@ impl Store {
 
     pub fn restore_db(&self, candidate_path: String) -> Result<RestoreOutcomeOut, FfiError> {
         let mut conn = self.conn()?;
-        Ok(store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?.into())
+        let restored = store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?;
+        self.suggestions().clear();
+        Ok(restored.into())
     }
 
     pub fn snapshot_db(&self, dest_path: String) -> Result<i64, FfiError> {
@@ -712,6 +716,22 @@ impl Store {
         let tags = analytics_tags(store::read::tags::list(&conn)?);
         let records = analytics_records(&conn, store::read::expenses::dated(&conn, zone)?)?;
         Ok(analytics::scenarios::report(&records, &tags, today, zone).into())
+    }
+
+    /// The suggestion cache; a poisoned lock only loses the kept index.
+    fn suggestions(&self) -> MutexGuard<'_, store::read::tag_suggestions::Cache> {
+        self.suggestions.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Tag suggestions from the kept index (`receipts::suggest_tags`).
+    pub(crate) fn suggest_with(
+        &self,
+        queries: &[store::models::SuggestQuery],
+        store_name: Option<&str>,
+        zone: &zone::DeviceZone,
+    ) -> Result<Vec<Vec<store::models::SuggestedTag>>, FfiError> {
+        let conn = self.conn()?;
+        Ok(self.suggestions().suggest(&conn, queries, store_name, zone)?)
     }
 
     pub(crate) fn conn(&self) -> Result<MutexGuard<'_, Connection>, FfiError> {

@@ -13,12 +13,18 @@ import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.ScanTotals
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.bestGroup
+import com.wineff.akonmoney.domain.model.tagKind
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
+import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.components.tagpicker.tagGroups
 import com.wineff.akonmoney.ui.core.navigation.DraftResult
@@ -52,7 +58,7 @@ class ReviewViewModel(
     private val session: ScanSession,
     private val scans: ScanRepository,
     private val settings: ScanSettingsRepository,
-    tags: TagRepository,
+    private val tags: TagRepository,
     preferences: PreferencesRepository,
     private val currency: CurrencyRepository,
     private val clock: Clock,
@@ -102,7 +108,7 @@ class ReviewViewModel(
             .onStart { emit(emptyMap()) }
 
     private val tagData = combine(tags.tags(), preferences.preferences()) { all, prefs ->
-        all to tagGroups(all, prefs.categories)
+        TagData(all, tagGroups(all, prefs.categories), prefs.categories)
     }
 
     private val derived = combine(notes, totals, duplicates, ::Derived)
@@ -127,8 +133,9 @@ class ReviewViewModel(
                         current,
                         computed,
                         flags,
-                        tagInfo.first,
-                        tagInfo.second,
+                        tagInfo.all,
+                        tagInfo.groups,
+                        tagInfo.categories,
                         extra.first,
                         sharedMax,
                         today,
@@ -302,7 +309,9 @@ class ReviewViewModel(
         val chosen = picker.value?.selected.orEmpty()
         val ids = open.rowIds.toSet()
         change { current ->
-            current.mapRows { if (it.id in ids) it.copy(tagIds = ArrayList(chosen), suggested = false) else it }
+            current.mapRows {
+                if (it.id in ids) it.copy(tagIds = ArrayList(chosen), suggested = false, reason = null) else it
+            }
         }
         dismissDialog()
         if (selection.value != null) {
@@ -448,15 +457,20 @@ class ReviewViewModel(
 
     private suspend fun suggestMissing() {
         val current = review.value ?: return
-        val missing = current.rows.filter { it.tagIds.isEmpty() }
+        val missing = current.rows.filter { it.tagIds.isEmpty() && !it.dismissed }
         if (missing.isEmpty()) return
-        val found = scans.suggestTags(missing.map { it.ownNote }, current.storeName)
-        val byId = missing.mapIndexed { index, row -> row.id to found.getOrNull(index) }.toMap()
+        val queries = missing.map { TagQuery(it.ownNote, it.payee, it.kind.tagKind(current.confirmation)) }
+        val found = scans.suggestTags(queries, current.storeName)
+        val byId =
+            missing
+                .mapIndexed { index, row ->
+                    row.id to found.getOrNull(index).orEmpty().bestGroup(charge = row.kind != ScanRowKind.Item)
+                }.toMap()
         change { latest ->
             latest.mapRows { row ->
-                val suggestion = byId[row.id]
-                if (row.tagIds.isEmpty() && suggestion != null && suggestion.tagIds.isNotEmpty()) {
-                    row.copy(tagIds = ArrayList(suggestion.tagIds), suggested = true)
+                val best = byId[row.id].orEmpty()
+                if (row.tagIds.isEmpty() && best.isNotEmpty()) {
+                    row.copy(tagIds = ArrayList(best.map { it.tagId }), suggested = true, reason = best.first().reason)
                 } else {
                     row
                 }
@@ -465,7 +479,64 @@ class ReviewViewModel(
     }
 
     private fun clearSuggestions() = change { current ->
-        current.mapRows { if (it.suggested) it.copy(tagIds = ArrayList(), suggested = false) else it }
+        current.mapRows { if (it.suggested) it.copy(tagIds = ArrayList(), suggested = false, reason = null) else it }
+    }
+
+    fun acceptSuggestion(id: Long) = change { current ->
+        current.mapRow(id) { it.copy(suggested = false, reason = null) }
+    }
+
+    fun dismissSuggestion(id: Long) = change { current ->
+        current.mapRow(id) { it.copy(tagIds = ArrayList(), suggested = false, reason = null, dismissed = true) }
+    }
+
+    fun removeTags(id: Long) = change { current ->
+        current.mapRow(id) { it.copy(tagIds = ArrayList(), suggested = false, reason = null) }
+    }
+
+    fun openNewTag(rowId: Long) {
+        val row = review.value?.rows?.firstOrNull { it.id == rowId } ?: return
+        val category = state.value.categories.firstOrNull().orEmpty()
+        dialog.value = ReviewDialog.NewTag(rowId, row.payee.orEmpty(), category)
+    }
+
+    fun setNewTagName(name: String) = dialog.update { open ->
+        (open as? ReviewDialog.NewTag)?.copy(name = name) ?: open
+    }
+
+    fun setNewTagCategory(category: String) = dialog.update { open ->
+        (open as? ReviewDialog.NewTag)?.copy(category = category) ?: open
+    }
+
+    fun createNewTag() {
+        val open = dialog.value as? ReviewDialog.NewTag ?: return
+        val name = open.name.trim().takeIf { it.isNotEmpty() } ?: return
+        viewModelScope.launch {
+            try {
+                val siblings = tags.tags().first().filter { it.category == open.category }
+                val transfers = siblings.isNotEmpty() && siblings.all { it.isTransfer }
+                val color = siblings.firstOrNull()?.color ?: ScanConstants.NEW_TAG_COLOR
+                val draft = TagDraft(name, color, open.category, transfers)
+                val tag = tags.create(draft)
+                val payee = review.value?.rows?.firstOrNull { it.id == open.rowId }?.payee
+                change { current ->
+                    current.mapRows { row ->
+                        val samePayee =
+                            payee != null && row.payee == payee && row.kind == ScanRowKind.Item &&
+                                (row.tagIds.isEmpty() || row.suggested)
+                        if (row.id == open.rowId || samePayee) {
+                            row.copy(tagIds = arrayListOf(tag.id), suggested = false, reason = null)
+                        } else {
+                            row
+                        }
+                    }
+                }
+                dialog.value = null
+                eventChannel.send(ReviewEvent.Message(ReviewMessage.TagCreated, name = tag.name))
+            } catch (error: DomainError) {
+                eventChannel.send(ReviewEvent.Error(error.code))
+            }
+        }
     }
 
     fun requestDiscard() {
@@ -534,6 +605,8 @@ class ReviewViewModel(
     }
 
     suspend fun awaitLoaded(): ReviewState = state.first { it.load != ReviewLoad.Loading }
+
+    private data class TagData(val all: List<Tag>, val groups: List<TagGroup>, val categories: List<String>)
 
     internal data class Derived(
         val notes: Map<Long, ScanNote>,

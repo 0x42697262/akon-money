@@ -38,6 +38,7 @@ fun EditExpenseScreen(route: Route) {
                 onCurrency = { viewModel.openDialog(EditorDialog.CurrencyPicker) },
                 onEditRate = { viewModel.editRateFrom(viewModel.state.value) },
                 onRemoveTag = viewModel::removeTag,
+                onAddSuggested = viewModel::toggleTag,
                 onAddTag = viewModel::openTagPicker,
                 onNote = viewModel::setNote,
                 onPickDate = { viewModel.openDialog(EditorDialog.DatePicker) },

@@ -1,4 +1,4 @@
-//! Single-transaction confirmations (ADR 0032; decisions 33, 34, 36 and 38): the "label → value"
+//! Single-transaction confirmations (ADR 0032; decisions 33, 34, 36, 38 and 39): the "label → value"
 //! page a bank or e-wallet app shows for one transfer or payment. Generic for any app: no
 //! templates and no brand lists, only the words such pages share.
 //!
@@ -14,7 +14,9 @@
 //!   or a repeat of the amount.
 //!
 //! The result is one row, the amount, noted [`TRANSFER_NOTE`] or [`PAYMENT_NOTE`], plus a
-//! [`FEE_NOTE`] row when a fee above zero is charged; every other amount is a recognized line
+//! [`FEE_NOTE`] row when a fee above zero is charged, each followed by the payee when one is
+//! printed ("Transfer · MARIA SANTOS", "Fee · MARIA SANTOS"; `crate::payee`, decision 39) and
+//! shortened to the 64-character note; every other amount is a recognized line
 //! (decision 33). A total equal to the labeled amount with a fee above zero already includes the
 //! fee, and a total alone beside a fee is the amount plus the fee: the amount row is then the
 //! total minus the fee, so the rows add up to the money that left. Money received, failed
@@ -25,7 +27,7 @@
 
 use crate::dates;
 use crate::input::{CleanLine, OcrPage};
-use crate::note::collapse;
+use crate::note::{collapse, compose};
 use crate::parse::{
     median_score, purchase_date, Confirmation, ConfirmationKind, ConfirmationStatus, Info, Line, LineReason, Options,
     Parse, Problem, Reconciliation, Row, RowFlag, RowKind, TotalSource, VatStatus, FEE_NOTE, LABEL_TRIM,
@@ -110,7 +112,7 @@ const TOTAL_LABELS: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub(crate) enum Class {
     Amount,
     Fee,
     Total,
@@ -170,11 +172,11 @@ pub(crate) enum Reading {
 }
 
 /// The uppercase words of a text (letters and digits).
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.split(|ch: char| !ch.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_uppercase).collect()
 }
 
-fn class_of(label: &str) -> Class {
+pub(crate) fn class_of(label: &str) -> Class {
     let mut named: Vec<String> =
         words(label).into_iter().filter(|word| !word.chars().all(|ch| ch.is_ascii_digit())).collect();
     while named.last().is_some_and(|last| CURRENCY_WORDS.contains(&last.as_str())) {
@@ -243,12 +245,19 @@ struct Signals {
     marked: bool,
 }
 
-fn is_reference(words: &[String]) -> bool {
+pub(crate) fn is_reference(words: &[String]) -> bool {
     words.iter().any(|word| REFERENCE_WORDS.contains(&word.as_str()))
         || words.windows(2).any(|pair| match pair {
             [first, second] => RECORD_WORDS.contains(&first.as_str()) && NUMBER_WORDS.contains(&second.as_str()),
             _ => false,
         })
+}
+
+/// A word that names a transfer, a payment, its status or money received.
+pub(crate) fn is_status_word(word: &str) -> bool {
+    [TRANSFER_WORDS, PAYMENT_WORDS, PAYMENT_SIGNAL_WORDS, FAILED_WORDS, RECEIVED_WORDS, SUCCESS_WORDS]
+        .iter()
+        .any(|list| list.contains(&word))
 }
 
 fn signals(rows: &[VisualRow]) -> Option<Signals> {
@@ -414,7 +423,10 @@ pub(crate) fn read(
         return Reading::Other;
     }
     if let Some(plan) = plan(&fields).or_else(|| form(&fields)) {
-        return Reading::Confirmed(Box::new(confirmed(&signals, &plan, &fields, lines, content, infos, options)));
+        let content_infos = infos.get(content_start..).unwrap_or_default();
+        let payee = crate::payee::find(content, content_infos);
+        let found = Found { signals: &signals, plan: &plan, payee: payee.as_deref() };
+        return Reading::Confirmed(Box::new(confirmed(&found, &fields, lines, content, infos, options)));
     }
     let transaction_field =
         live.iter().any(|field| matches!(field.class, Class::Amount | Class::Fee) || field.is_headline());
@@ -442,15 +454,27 @@ pub(crate) fn unclear(parsed: &mut Parse) {
     parsed.problems.push(Problem::UnclearTransaction);
 }
 
+/// What the page says about its one transaction.
+struct Found<'a> {
+    signals: &'a Signals,
+    plan: &'a Plan,
+    payee: Option<&'a str>,
+}
+
+/// A row note: the generic word, then the payee shortened to fit (decision 39).
+fn note_of(word: &str, payee: Option<&str>) -> String {
+    payee.map_or_else(|| word.to_string(), |payee| compose(word, payee).text)
+}
+
 fn confirmed(
-    signals: &Signals,
-    plan: &Plan,
+    found: &Found<'_>,
     fields: &[Field],
     lines: &[CleanLine],
     content: &[VisualRow],
     infos: &[Info],
     options: &Options,
 ) -> Parse {
+    let (signals, plan) = (found.signals, found.plan);
     let purchase = purchase_date(content, options.today);
     let date = purchase.map(|(date, _)| date);
     let time = purchase.and_then(|(_, index)| content.get(index)).and_then(|row| dates::time(&row.text()));
@@ -460,10 +484,14 @@ fn confirmed(
         ConfirmationStatus::Failed => vec![RowFlag::TransferFailed],
         ConfirmationStatus::NotCompleted => vec![RowFlag::NotCompleted],
     };
-    let note = match signals.kind {
-        ConfirmationKind::Transfer => TRANSFER_NOTE,
-        ConfirmationKind::Payment => PAYMENT_NOTE,
-    };
+    let note = note_of(
+        match signals.kind {
+            ConfirmationKind::Transfer => TRANSFER_NOTE,
+            ConfirmationKind::Payment => PAYMENT_NOTE,
+        },
+        found.payee,
+    );
+    let fee_note = note_of(FEE_NOTE, found.payee);
     let row_of = |kind: RowKind, text: &str, amount_minor: i64, printed_minor: i64, repaired: bool| Row {
         kind,
         name: text.to_string(),
@@ -488,8 +516,8 @@ fn confirmed(
         let info = infos.get(field.row);
         let repaired = info.is_some_and(|info| info.repaired);
         match used {
-            Use::Amount => amount_row = Some(row_of(RowKind::Item, note, plan.amount, plan.printed, repaired)),
-            Use::Fee => fee_row = Some(row_of(RowKind::Service, FEE_NOTE, field.magnitude, field.magnitude, repaired)),
+            Use::Amount => amount_row = Some(row_of(RowKind::Item, &note, plan.amount, plan.printed, repaired)),
+            Use::Fee => fee_row = Some(row_of(RowKind::Service, &fee_note, field.magnitude, field.magnitude, repaired)),
             Use::Line(reason) => {
                 let minor = info.and_then(|info| info.amounts.get(field.index)).map_or(0, |amount| amount.minor);
                 let label = if field.label.is_empty() {
@@ -550,6 +578,7 @@ fn confirmed(
             fee_minor: plan.fee,
             total_minor: plan.total,
         }),
+        payee: found.payee.map(str::to_string),
     }
 }
 

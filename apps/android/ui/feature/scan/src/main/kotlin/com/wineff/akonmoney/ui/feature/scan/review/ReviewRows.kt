@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,16 +36,23 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.ui.core.TestTags
+import com.wineff.akonmoney.ui.core.components.NewTagChip
+import com.wineff.akonmoney.ui.core.components.SuggestedTagChip
 import com.wineff.akonmoney.ui.core.components.TagChipIcon
+import com.wineff.akonmoney.ui.core.components.suggestedReasonText
 import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
+import com.wineff.akonmoney.ui.core.icons.AkonIcons
 import com.wineff.akonmoney.ui.core.theme.akonColors
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
 import com.wineff.akonmoney.ui.feature.scan.R
+import com.wineff.akonmoney.ui.core.R as CoreR
 
 private val BoxShape = RoundedCornerShape(12.dp)
 private val BadgeShape = RoundedCornerShape(6.dp)
+private val ClearSize = 48.dp
+private val ClearIconSize = 18.dp
 private const val SKIPPED_ALPHA = 0.6f
 private const val UNCHECKED_ALPHA = 0.75f
 
@@ -53,6 +63,10 @@ class ReviewRowActions(
     val onToggleSelected: (Long) -> Unit = {},
     val onToggleIncluded: (Long) -> Unit = {},
     val onTag: (Long) -> Unit = {},
+    val onAccept: (Long) -> Unit = {},
+    val onDismissSuggestion: (Long) -> Unit = {},
+    val onRemoveTags: (Long) -> Unit = {},
+    val onNewTag: (Long) -> Unit = {},
     val onSkip: (Long) -> Unit = {},
     val onKeep: (Long) -> Unit = {},
     val onDelete: (Long) -> Unit = {},
@@ -162,31 +176,82 @@ private fun MetaLine(row: ReviewRowUi) {
 @Composable
 private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActions) {
     if (row.flag == ScanRowFlag.VatInside && !row.included) return
+    val act = { action: (Long) -> Unit -> { if (!selecting) action(row.id) } }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
         verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        val onTag = { if (!selecting) actions.onTag(row.id) }
-        if (row.tags.isEmpty()) {
-            AssistChip(
-                onClick = onTag,
-                label = { Text(text = stringResource(R.string.review_add_tag)) },
-                modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
-            )
-        } else {
-            row.tags.forEach { tag ->
-                FilterChip(
-                    selected = !row.suggested,
-                    onClick = onTag,
-                    label = { Text(text = tag.name) },
-                    leadingIcon = { TagChipIcon(tag) },
+        when {
+            row.tags.isEmpty() && row.newTag != null -> {
+                NewTagChip(
+                    name = row.newTag,
+                    onClick = act(actions.onNewTag),
+                    modifier = Modifier.testTag(TestTags.SCAN_REVIEW_NEW_TAG_PREFIX + row.id),
+                )
+                TextButton(
+                    onClick = act(actions.onTag),
+                    modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+                ) { Text(text = stringResource(CoreR.string.tag_pick)) }
+            }
+
+            row.tags.isEmpty() ->
+                AssistChip(
+                    onClick = act(actions.onTag),
+                    label = { Text(text = stringResource(R.string.review_add_tag)) },
                     modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
                 )
-            }
-            if (row.suggested) {
-                SubtleText(stringResource(R.string.review_suggested), Modifier.align(Alignment.CenterVertically))
+
+            row.suggested -> SuggestedTags(row, act(actions.onAccept), act(actions.onDismissSuggestion))
+
+            else -> {
+                row.tags.forEach { tag ->
+                    FilterChip(
+                        selected = true,
+                        onClick = act(actions.onTag),
+                        label = { Text(text = tag.name) },
+                        leadingIcon = { TagChipIcon(tag) },
+                        modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+                    )
+                }
+                ClearButton(
+                    description = stringResource(CoreR.string.tag_remove_tags),
+                    onClick = act(actions.onRemoveTags),
+                    tag = TestTags.SCAN_REVIEW_DISMISS_PREFIX + row.id,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SuggestedTags(row: ReviewRowUi, onAccept: () -> Unit, onDismiss: () -> Unit) {
+    row.tags.forEach { tag ->
+        SuggestedTagChip(
+            tag = tag,
+            onClick = onAccept,
+            modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+        )
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        row.reason?.let { SubtleText(suggestedReasonText(it), Modifier.weight(1f, fill = false)) }
+        ClearButton(
+            description = stringResource(CoreR.string.tag_dismiss_suggestion),
+            onClick = onDismiss,
+            tag = TestTags.SCAN_REVIEW_DISMISS_PREFIX + row.id,
+        )
+    }
+}
+
+@Composable
+private fun ClearButton(description: String, onClick: () -> Unit, tag: String) {
+    IconButton(onClick = onClick, modifier = Modifier.size(ClearSize).testTag(tag)) {
+        Icon(
+            imageVector = AkonIcons.Close,
+            contentDescription = description,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ClearIconSize),
+        )
     }
 }
 
@@ -264,7 +329,8 @@ private fun SubtleText(text: String, modifier: Modifier = Modifier) {
 private fun rowLabel(row: ReviewRowUi): String {
     val parts = mutableListOf(row.title.ifBlank { stringResource(R.string.review_no_note) }, row.amountText)
     row.tags.forEach { parts += it.name }
-    if (row.suggested) parts += stringResource(R.string.review_suggested)
+    row.reason?.takeIf { row.suggested }?.let { parts += suggestedReasonText(it) }
+    row.newTag?.takeIf { row.tags.isEmpty() }?.let { parts += stringResource(CoreR.string.tag_new, it) }
     row.flag?.takeIf { it != ScanRowFlag.VatInside }?.let { parts += stringResource(flagText(it)) }
     return parts.joinToString(NOTE_DOT)
 }

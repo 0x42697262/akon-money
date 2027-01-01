@@ -4,6 +4,8 @@ import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ffi.NewTagInput
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +17,13 @@ internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository
         runner.observe { store.mostUsedTags(limit.toLong()).map { it.toDomain() } }
 
     override fun usage(): Flow<Map<Long, Long>> = runner.observe { store.tagUsage().associate { it.tagId to it.uses } }
+
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = runner.call {
+        store.suggestTags(listOf(query.toInput()), null, zoneId(), limit.coerceAtLeast(0).toUInt())
+            .firstOrNull()
+            .orEmpty()
+            .mapNotNull { it.toDomain() }
+    }
 
     override suspend fun renameCategory(from: String, to: String): Int =
         runner.write { store.renameCategory(from, to).toInt() }

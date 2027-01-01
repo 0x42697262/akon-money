@@ -5,6 +5,8 @@ import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -44,6 +46,8 @@ val SAMPLE_TAGS = listOf(DAILY_FOOD, GROCERY, COFFEE, ELECTRICITY, INTERNET, SAV
 val SAMPLE_USAGE = mapOf(0L to 1_204L, 1L to 287L, 3L to 311L, 12L to 34L, 15L to 33L, 72L to 12L, 80L to 0L)
 
 class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS, usage: Map<Long, Long> = SAMPLE_USAGE) : TagRepository {
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
+
     val items = MutableStateFlow(initial)
     private val uses = MutableStateFlow(usage)
     val created = mutableListOf<TagDraft>()

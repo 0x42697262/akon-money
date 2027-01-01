@@ -15,6 +15,8 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -252,6 +254,8 @@ val RENT_TAG = Tag(36L, "Rent", "#8E8E93", "Bills", isTransfer = false)
 val BILLS_TAG = Tag(37L, "Bills", "#8E8E93", "Bills", isTransfer = false)
 
 class FakeTagRepository(initial: List<Tag> = listOf(RENT_TAG, BILLS_TAG)) : TagRepository {
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
+
     val items = MutableStateFlow(initial)
 
     override fun tags(): Flow<List<Tag>> = items

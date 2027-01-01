@@ -133,10 +133,12 @@ so its numbers are an upper bound until a held-out set is labeled.
   - **Rows**: one item row, the amount, noted `Transfer` (sent money) or `Payment` (whenever the
     page names a merchant, a purchase or a paid amount); a service row noted `Fee` when a fee
     above zero is charged (never the printed label, which can name a bank). `FREE` or `0.00` adds
-    nothing. The rows add up to the money that left. No reference, account, bank or name goes into
-    a note, and no store name prefills the "note for every row" (a future issue); the shared note,
-    when typed, goes first as on every row; the review says the notes are generic words. No tag
-    rule of its own (decision 36).
+    nothing. The rows add up to the money that left. Since 0.12.0 (decision 39, ADR 0034) each
+    note is followed by the payee or biller as printed (`Transfer · MARIA SANTOS`,
+    `Fee · MARIA SANTOS`), shortened to fit and never an account, reference or bank name; without
+    a payee the note stays the generic word. No store name prefills the "note for every row"; the
+    shared note, when typed, goes first as on every row. The review shows no note about generic
+    words (decision 44). Tags come from the one suggestion core (ADR 0034).
   - **Lines** (decision 33): the headline and any repeat of the amount are `Repeated`, the total
     is `Total`, a `FREE` fee is `Waived`, a zero fee `Zero`, a status-bar number `StatusBar`.
   - **Not an expense**: money received (`Received`, `Receive`, `Cash in`, `Refund`, `Reversal`,
@@ -169,7 +171,7 @@ so its numbers are an upper bound until a held-out set is labeled.
   `amount_minor` is signed as printed: a discount is negative), not errors; printed labels are passed through as
   printed. A save fails with the normal expense `ErrorCode`s. The one exception is a
   confirmation's row notes, the generic data words `Transfer`, `Payment` and `Fee` (decision 38),
-  saved as the expense note like a printed name.
+  saved as the expense note like a printed name, followed by the payee as printed (decision 39).
 - **Notes** (decisions 23, 26, 27): no store field; an optional "note for every row" goes first
   (prefilled with a detected store name), then the row's note; over 64 characters (one constant,
   `receipt::note::MAX_NOTE_CHARS`, which the store validates against too), Rust shortens only the
@@ -179,7 +181,10 @@ so its numbers are an upper bound until a held-out set is labeled.
   capture): all or nothing (decision 6). No photo is kept (decision 2).
 - **Tags from history** (decision 32): for each row, the tag set of the latest past expense whose
   note has a part with the same item tokens, else a similar one (half of the tokens shared), else
-  the latest one from the same store; one pass over the tagged expenses with hash lookups.
+  the latest one from the same store; one pass over the tagged expenses with hash lookups. Since
+  0.12.0 these rules are part of the one tag-suggestion core every entry path uses (ADR 0034):
+  generic words never match past notes, a payee learns its tags, tag names match, and fee rows
+  learn per payee.
 - **Duplicates** (decision 22: any row can be flagged): an existing expense with the same amount
   and currency and a local date within one day (device zone). The words of the "note for every
   row" are left out on both sides, so two items from one store never agree by the store alone.

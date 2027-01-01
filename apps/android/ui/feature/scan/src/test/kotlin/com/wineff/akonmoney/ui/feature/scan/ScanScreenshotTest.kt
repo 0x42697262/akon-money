@@ -17,6 +17,8 @@ import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.ScanSpeed
+import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.scan.ScanFailure
 import com.wineff.akonmoney.domain.scan.ScanReader
@@ -41,10 +43,13 @@ import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingStep
 import com.wineff.akonmoney.ui.feature.scan.review.AdjustContent
 import com.wineff.akonmoney.ui.feature.scan.review.DuplicateChoice
 import com.wineff.akonmoney.ui.feature.scan.review.DuplicateUi
+import com.wineff.akonmoney.ui.feature.scan.review.NewTagActions
+import com.wineff.akonmoney.ui.feature.scan.review.NewTagContent
 import com.wineff.akonmoney.ui.feature.scan.review.NotUsedLine
 import com.wineff.akonmoney.ui.feature.scan.review.Reconciliation
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewActions
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewContent
+import com.wineff.akonmoney.ui.feature.scan.review.ReviewDialog
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewLoad
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewRowUi
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewState
@@ -75,6 +80,8 @@ private fun uiRow(
     duplicate: DuplicateUi? = null,
     selected: Boolean = false,
     dateGuess: Boolean = false,
+    reason: TagReason? = null,
+    newTag: String? = null,
 ) = ReviewRowUi(
     id = id,
     title = title,
@@ -87,6 +94,8 @@ private fun uiRow(
     flag = flag,
     tags = tags,
     suggested = suggested,
+    reason = reason,
+    newTag = newTag,
     duplicate = duplicate,
     noteShortened = false,
     selected = selected,
@@ -106,7 +115,14 @@ internal fun reviewState() = ReviewState(
     sharedExample = "Kusina Verde · CHKN ADOBO · 2 × ₱195",
     rows =
     listOf(
-        uiRow(1, "CHKN ADOBO · 2 × ₱195", "₱390.00", tags = listOf(EATING_OUT), suggested = true),
+        uiRow(
+            1,
+            "CHKN ADOBO · 2 × ₱195",
+            "₱390.00",
+            tags = listOf(EATING_OUT),
+            suggested = true,
+            reason = TagReason.SameItem(PAST_DATE),
+        ),
         uiRow(2, "PNCT CANTON", "₱245.00", tags = listOf(EATING_OUT)),
         uiRow(
             3,
@@ -115,7 +131,15 @@ internal fun reviewState() = ReviewState(
             duplicate = DuplicateUi(expense(9, 13_000, "Iced tea", RECEIPT_DATE), DuplicateChoice.Open),
         ),
         uiRow(4, "BALANCE 1,500.00", "₱1,500.00", included = false, flag = ScanRowFlag.MaybeBalance),
-        uiRow(5, "SVC CHG", "₱100.00", kind = ScanRowKind.Service, tags = listOf(EATING_OUT), suggested = true),
+        uiRow(
+            5,
+            "SVC CHG",
+            "₱100.00",
+            kind = ScanRowKind.Service,
+            tags = listOf(TAXES),
+            suggested = true,
+            reason = TagReason.TagName,
+        ),
         uiRow(6, "VAT 12%", "₱121.50", kind = ScanRowKind.Tax, included = false, flag = ScanRowFlag.VatInside),
     ),
     notUsed =
@@ -142,14 +166,15 @@ internal fun transferState(failed: Boolean = false) = ReviewState(
     listOf(
         uiRow(
             1,
-            "Transfer",
+            "Transfer · MARIA SANTOS",
             "₱1,500.00",
             included = !failed,
             flag = ScanRowFlag.TransferFailed.takeIf { failed },
+            newTag = "MARIA SANTOS".takeIf { !failed },
         ),
         uiRow(
             2,
-            "Fee",
+            "Fee · MARIA SANTOS",
             "₱15.00",
             kind = ScanRowKind.Service,
             included = !failed,
@@ -164,7 +189,53 @@ internal fun transferState(failed: Boolean = false) = ReviewState(
     ),
     problems = listOfNotNull(ScanProblem.TransferFailed.takeIf { failed }),
     untaggedCount = if (failed) 0 else 2,
-    genericNotes = true,
+)
+
+private val MP2 = Tag(20, "MP2", "#2E7D32", "Investment", false)
+private val FEES = Tag(21, "Fees", "#546E7A", "Bills", false)
+private val BANK_FEES = Tag(22, "Bank Fees", "#546E7A", "Banking", false)
+private const val MP2_PAYEE = "Pag-IBIG MP2"
+private const val LEARNED_FEES = 4
+
+internal fun suggestionState(accepted: Boolean = false) = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-3",
+    today = TODAY,
+    headerDate = RECEIPT_DATE,
+    savedCount = 2,
+    sumText = "₱5,015.00",
+    rows =
+    listOf(
+        uiRow(
+            1,
+            "Transfer · $MP2_PAYEE",
+            "₱5,000.00",
+            tags = listOf(MP2),
+            suggested = !accepted,
+            reason = TagReason.TagName.takeIf { !accepted },
+        ),
+        uiRow(
+            2,
+            "Fee · $MP2_PAYEE",
+            "₱15.00",
+            kind = ScanRowKind.Service,
+            tags = listOf(if (accepted) BANK_FEES else FEES),
+            suggested = true,
+            reason = if (accepted) TagReason.LearnedPayeeFee(MP2_PAYEE, LEARNED_FEES) else TagReason.TagName,
+        ),
+    ),
+)
+
+internal fun newTagState() = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-4",
+    today = TODAY,
+    headerDate = RECEIPT_DATE,
+    savedCount = 1,
+    sumText = "₱749.00",
+    rows = listOf(uiRow(1, "Payment · SPX Express", "₱749.00", newTag = "SPX Express")),
+    untaggedCount = 1,
+    categories = listOf("Food", "Bills", "Shopping", "Other"),
 )
 
 @RunWith(AndroidJUnit4::class)
@@ -178,6 +249,75 @@ class ScanScreenshotTest {
     @Test
     @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
     fun reviewLargeText() = capture("review-200") { ReviewContent(reviewState(), ReviewActions(), SnackbarHostState()) }
+
+    @Test
+    fun reviewSuggested() = capture("review-suggested") {
+        ReviewContent(suggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewSuggestedDark() = capture("review-suggested-dark", ThemeMode.Dark) {
+        ReviewContent(suggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewSuggestedLargeText() = capture("review-suggested-200") {
+        ReviewContent(suggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewAcceptedAndLearned() = capture("review-accepted") {
+        ReviewContent(suggestionState(accepted = true), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewAcceptedAndLearnedDark() = capture("review-accepted-dark", ThemeMode.Dark) {
+        ReviewContent(suggestionState(accepted = true), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewAcceptedAndLearnedLargeText() = capture("review-accepted-200") {
+        ReviewContent(suggestionState(accepted = true), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewNewTag() = capture("review-new-tag") {
+        ReviewContent(newTagState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewNewTagDark() = capture("review-new-tag-dark", ThemeMode.Dark) {
+        ReviewContent(newTagState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewNewTagLargeText() = capture("review-new-tag-200") {
+        ReviewContent(newTagState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun newTagSheet() = capture("sheet-new-tag") { NewTagSheet() }
+
+    @Test
+    fun newTagSheetDark() = capture("sheet-new-tag-dark", ThemeMode.Dark) { NewTagSheet() }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun newTagSheetLargeText() = capture("sheet-new-tag-200") { NewTagSheet() }
+
+    @Composable
+    private fun NewTagSheet() {
+        AdaptiveSheetContent(isTabletUi = false, enableImplicitDismiss = true, onDismissRequest = {}) {
+            NewTagContent(
+                sheet = ReviewDialog.NewTag(1, "SPX Express", "Bills"),
+                categories = newTagState().categories,
+                actions = NewTagActions(),
+            )
+        }
+    }
 
     @Test
     fun reviewTransfer() = capture("review-transfer") {
@@ -437,9 +577,9 @@ class ScanScreenshotTest {
         return ScanPreview(width, height, pixels)
     }
 
-    private fun capture(name: String, content: @Composable () -> Unit) {
+    private fun capture(name: String, theme: ThemeMode = ThemeMode.Light, content: @Composable () -> Unit) {
         captureRoboImage("src/test/screenshots/$name.png") {
-            AkonTheme(themeMode = ThemeMode.Light) {
+            AkonTheme(themeMode = theme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { content() }
             }
         }

@@ -311,12 +311,14 @@ pub struct Confirmation {
     pub total_minor: Option<i64>,
 }
 
-/// The note of a confirmation's amount row for sent money (decision 38): a generic word, no
-/// reference, account, bank or name.
+/// The note of a confirmation's amount row for sent money (decisions 38 and 39): a generic word,
+/// then the payee as printed when one is found; never a reference, an account or a bank.
 pub const TRANSFER_NOTE: &str = "Transfer";
-/// The note of a confirmation's amount row for a purchase from a merchant (decision 38).
+/// The note of a confirmation's amount row for a purchase from a merchant (decisions 38 and 39),
+/// then the merchant or biller as printed.
 pub const PAYMENT_NOTE: &str = "Payment";
-/// The note of a confirmation's fee row (decision 38: no bank name from the printed label).
+/// The note of a confirmation's fee row (decision 38: no bank name from the printed label), then
+/// the payee as printed (decision 39: "Fee · <payee>").
 pub const FEE_NOTE: &str = "Fee";
 
 /// A recognized non-expense money token, with its printed label.
@@ -364,6 +366,9 @@ pub struct Parse {
     /// The page is a single-transaction confirmation (a transfer or payment screenshot), not a
     /// receipt or a list.
     pub confirmation: Option<Confirmation>,
+    /// A confirmation's payee or biller as printed (decision 39): never an account number, a
+    /// reference number or a bank name; `None` when none is found or the page is not one.
+    pub payee: Option<String>,
 }
 
 /// The signed value of every money token on the page, in the order of the OCR lines: the same
@@ -1712,6 +1717,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         problems,
         lines: recognized,
         confirmation: None,
+        payee: None,
     };
     if unclear {
         crate::confirm::unclear(&mut parsed);

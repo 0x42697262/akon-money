@@ -77,10 +77,6 @@
         <item quantity="other">%d rows look already added.</item>
     </plurals>
     <string name="review_skip_all">Skip all duplicates</string>
-    <string name="review_history_info">Notes as printed. Tags from your past expenses.</string>
-    <string name="review_history_info_no_tags">Notes as printed.</string>
-    <string name="review_history_info_generic">Notes say Transfer, Payment or Fee, never a name or an account. Tags from your past expenses.</string>
-    <string name="review_history_info_generic_no_tags">Notes say Transfer, Payment or Fee, never a name or an account.</string>
     <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
     <string name="review_problem_several">This photo may hold more than one receipt. Check every row.</string>
     <string name="review_problem_signs">Some amounts may be payments or credits. Check the unchecked rows.</string>
@@ -101,7 +97,6 @@
     <string name="review_no_date">%1$s · no date found</string>
     <string name="review_note_shortened">note shortened</string>
     <string name="review_add_tag">+ Tag</string>
-    <string name="review_suggested">Suggested · from your history</string>
     <string name="review_flag_above_total">More than the printed total</string>
     <string name="review_flag_balance">May be a balance</string>
     <string name="review_flag_credit">May be a payment or credit</string>
@@ -200,4 +195,9 @@
     <string name="scanning_test_result_title">Test speed</string>
     <string name="scanning_test_result">About %1$s s for a sample photo with %2$d rows.\n\nReading text: %3$s s\nUnderstanding rows: %4$s s\n\n%5$s</string>
     <string name="scanning_footer">Photos are read on this phone. They never leave it, and they are never kept.</string>
+    <string name="review_new_tag_title">New tag</string>
+    <string name="review_new_tag_name">Name</string>
+    <string name="review_new_tag_category">Category</string>
+    <string name="review_new_tag_create">Create and use</string>
+    <string name="review_tag_created">Tag “%1$s” created and used</string>
 </resources>

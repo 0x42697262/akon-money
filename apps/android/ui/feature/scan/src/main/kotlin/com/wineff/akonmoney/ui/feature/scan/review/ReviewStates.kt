@@ -19,6 +19,7 @@ internal data class ReviewInputs(
     val flags: ReviewViewModel.UiFlags,
     val tags: List<Tag>,
     val groups: List<TagGroup>,
+    val categories: List<String>,
     val currencies: List<Currency>,
     val sharedMax: Int,
     val today: LocalDate,
@@ -70,7 +71,6 @@ internal object ReviewStates {
                 }
             },
             discountSeen = review.discountSeen,
-            genericNotes = review.genericNotes,
             problems = review.problems.filter { it in NOTICES && (it != ScanProblem.Unreadable || rows.isNotEmpty()) },
             duplicateCount = rows.count { it.duplicate?.choice == DuplicateChoice.Open },
             untaggedCount = saved.count { it.tagIds.isEmpty() },
@@ -80,6 +80,7 @@ internal object ReviewStates {
             saving = inputs.flags.saving,
             dialog = inputs.flags.dialog,
             tagGroups = inputs.groups,
+            categories = inputs.categories,
             picker = inputs.flags.picker,
         )
     }
@@ -99,6 +100,8 @@ internal object ReviewStates {
             flag = row.flags.firstOrNull(),
             tags = row.tagIds.mapNotNull { tagsById[it] },
             suggested = row.suggested,
+            reason = row.reason.takeIf { row.suggested },
+            newTag = row.payee?.takeIf { row.tagIds.isEmpty() && !row.dismissed && row.kind == ScanRowKind.Item },
             duplicate = found?.takeIf { row.duplicate != DuplicateChoice.Kept }?.let { DuplicateUi(it, row.duplicate) },
             noteShortened = row.customNote == null && inputs.derived.notes[row.id]?.shortened == true,
             selected = inputs.flags.selection?.contains(row.id) == true,

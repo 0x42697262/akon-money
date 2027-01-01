@@ -1,0 +1,62 @@
+package com.wineff.akonmoney.domain.model
+
+import java.io.Serializable
+import java.time.LocalDate
+
+enum class TagRowKind { Item, Fee, Tax, Service }
+
+data class TagQuery(
+    val note: String,
+    val payee: String? = null,
+    val kind: TagRowKind = TagRowKind.Item,
+    val excludeExpenseId: Long? = null,
+)
+
+sealed interface TagReason : Serializable {
+    data object TagName : TagReason {
+        private const val serialVersionUID: Long = 1L
+    }
+
+    data class LearnedPayee(val payee: String, val count: Int) : TagReason {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    data class LearnedPayeeFee(val payee: String, val count: Int) : TagReason {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    data class SameItem(val date: LocalDate) : TagReason {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    data class Similar(val note: String) : TagReason {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    data object Store : TagReason {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+data class TagSuggestion(val tagId: Long, val reason: TagReason)
+
+fun List<TagSuggestion>.bestGroup(charge: Boolean): List<TagSuggestion> {
+    val best = firstOrNull() ?: return emptyList()
+    val oneExpense =
+        best.reason is TagReason.SameItem || best.reason is TagReason.Similar || best.reason == TagReason.Store
+    return if (charge || !oneExpense) listOf(best) else takeWhile { it.reason == best.reason }
+}
+
+fun ScanRowKind.tagKind(confirmation: Boolean): TagRowKind = when (this) {
+    ScanRowKind.Item -> TagRowKind.Item
+    ScanRowKind.Tax -> TagRowKind.Tax
+    ScanRowKind.Service -> if (confirmation) TagRowKind.Fee else TagRowKind.Service
+}
