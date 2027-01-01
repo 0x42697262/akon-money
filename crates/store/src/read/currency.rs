@@ -118,6 +118,18 @@ pub fn most_used_dollar(conn: &Connection) -> Result<String, StoreError> {
     Ok(found.unwrap_or_else(|| receipt::currency::DEFAULT_DOLLAR.to_string()))
 }
 
+/// The currencies of the latest expenses other than `main_code`, newest first, at most `limit`
+/// (the scan review's "Recent" currencies, decision 54).
+pub fn recent_currencies(conn: &Connection, main_code: &str, limit: usize) -> Result<Vec<String>, StoreError> {
+    let mut statement = conn.prepare(
+        "SELECT currency_code FROM expenses WHERE currency_code <> ?1
+         GROUP BY currency_code ORDER BY MAX(id) DESC LIMIT ?2",
+    )?;
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let rows = statement.query_map(params![code(main_code), limit], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<String>>>()?)
+}
+
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;
@@ -204,6 +216,16 @@ mod tests {
         assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "SGD");
         insert_in(&conn, "USD");
         assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
+    }
+
+    #[test]
+    fn recent_currencies_are_the_latest_other_than_the_main_one() {
+        let conn = mem();
+        assert!(crate::read::currency::recent_currencies(&conn, "PHP", 3).unwrap().is_empty());
+        for code in ["JPY", "EUR", "PHP", "USD", "EUR", "SGD"] {
+            insert_in(&conn, code);
+        }
+        assert_eq!(crate::read::currency::recent_currencies(&conn, "PHP", 3).unwrap(), ["SGD", "EUR", "USD"]);
     }
 
     #[test]
