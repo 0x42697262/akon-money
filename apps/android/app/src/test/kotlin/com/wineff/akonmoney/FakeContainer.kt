@@ -4,7 +4,11 @@ import com.wineff.akonmoney.domain.currency.ProvisionalRateRefresher
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.CsvColumnKey
+import com.wineff.akonmoney.domain.model.CsvExportRequest
+import com.wineff.akonmoney.domain.model.CsvExportSummary
 import com.wineff.akonmoney.domain.model.CsvImportResult
+import com.wineff.akonmoney.domain.model.CsvPreset
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -89,6 +93,7 @@ import com.wineff.akonmoney.domain.report.TagComparison
 import com.wineff.akonmoney.domain.report.UnusualSpending
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
+import com.wineff.akonmoney.domain.repository.CsvExportRepository
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.DateRepairRepository
 import com.wineff.akonmoney.domain.repository.DebugLogInfo
@@ -192,6 +197,7 @@ class FakeContainer(today: LocalDate = LocalDate.now()) : AppContainer {
     override val scenarios: ScenariosRepository = FakeScenariosRepository()
     override val previews: ReportPreviewRepository = FakeReportPreviewRepository(projection, unusual)
     override val backup: BackupRepository = FakeBackupRepository()
+    override val csvExport: CsvExportRepository = FakeCsvExportRepository()
     override val debugLog: DebugLogRepository = FakeDebugLog()
     override val sync: FakeSyncRepository = FakeSyncRepository()
     override val rateRefresher: ProvisionalRateRefresher =
@@ -685,6 +691,22 @@ class FakeBackupRepository : BackupRepository {
     override suspend fun importCsv(bytes: ByteArray): CsvImportResult = CsvImportResult(0, 0)
 
     override suspend fun importCsv(source: FileLocation): CsvImportResult = CsvImportResult(0, 0)
+}
+
+class FakeCsvExportRepository : CsvExportRepository {
+    override suspend fun defaultHeaders(columns: List<CsvColumn>): List<String> = columns.map { it.header }
+
+    override suspend fun summary(request: CsvExportRequest): CsvExportSummary = CsvExportSummary("", 0, 0, emptyList())
+
+    override suspend fun export(request: CsvExportRequest, target: FileLocation): Int = 0
+
+    override suspend fun share(request: CsvExportRequest, fileName: String): String = ""
+
+    override fun presets(): Flow<List<CsvPreset>> = flowOf(emptyList())
+
+    override suspend fun savePreset(preset: CsvPreset) = Unit
+
+    override suspend fun deletePreset(name: String) = Unit
 }
 
 class FakeDebugLog : DebugLogRepository {

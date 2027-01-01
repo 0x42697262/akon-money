@@ -22,6 +22,7 @@ private class EveryColumnCsvStore : FakeStore() {
             tagsAsIds = false,
             amountMinorDivided = false,
             spentAtDateOnly = false,
+            mainAmountDivided = false,
         )
     }
 

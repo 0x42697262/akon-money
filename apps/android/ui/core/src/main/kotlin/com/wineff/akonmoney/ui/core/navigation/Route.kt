@@ -69,6 +69,8 @@ sealed interface Route : Serializable {
 
     data object Backup : Route
 
+    data object CsvExport : Route
+
     data object NeedsDate : Route
 
     data object Sync : Route

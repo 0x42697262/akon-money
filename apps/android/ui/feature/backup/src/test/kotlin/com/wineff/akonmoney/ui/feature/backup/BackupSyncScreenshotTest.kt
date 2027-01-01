@@ -19,7 +19,6 @@ private val SIGNED_IN =
     BackupState(
         load = LoadState.Content,
         stats = DbStats(1_258_291, 2_814, 48, 8),
-        defaultCsvSize = 186_400,
         sync =
         BackupSync(
             signedIn = true,

@@ -31,6 +31,7 @@ import com.wineff.akonmoney.ui.core.navigation.LocalBottomBarHidden
 import com.wineff.akonmoney.ui.core.navigation.LocalRouteNavigator
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.feature.backup.BackupScreen
+import com.wineff.akonmoney.ui.feature.backup.csv.CsvExportScreen
 import com.wineff.akonmoney.ui.feature.editor.edit.EditExpenseScreen
 import com.wineff.akonmoney.ui.feature.history.HistoryScreen
 import com.wineff.akonmoney.ui.feature.home.HomeScreen
@@ -248,6 +249,11 @@ data class ScenariosRouteScreen(val route: Route.Scenarios) : Screen {
 data object BackupRouteScreen : Screen {
     @Composable
     override fun Content() = BackupScreen()
+}
+
+data object CsvExportRouteScreen : Screen {
+    @Composable
+    override fun Content() = CsvExportScreen()
 }
 
 data object NeedsDateRouteScreen : Screen {

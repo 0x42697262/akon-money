@@ -211,12 +211,24 @@ configured server says so ("Sync isn't available in this build").
   runs right away. Signed out, the group only links to Sync and account.
 
 ### CSV import and export
-- **Export CSV…** lets you choose, reorder and rename columns. Options: tag IDs instead of names,
-  amounts divided by the currency exponent, and `YYYY/MM/DD` dates. It shows the file size before you save.
-  By default the file ends with each row's `exchange_rate`, `rate_source`, `rate_date`,
-  `main_amount_minor` and `main_currency_code`, so foreign-currency rows can be imported again.
-- **Import CSV…** adds rows, all or nothing. It needs `amount_minor`, `spent_at` and `tags` columns
-  in any order; `notes`, `currency_code`, `currency_exponent` and the rate columns are optional.
+- **Export CSV…** opens a full screen. Pick a preset (**Spreadsheet**: date, note, amount,
+  currency and tags with amounts as 1234.50 and dates only; **Re-importable**: every column import
+  reads; **Main currency only**: date, note, tags and the main amount; your saved presets; or
+  **Custom**), then filter by date range (This month, Last month, This year, All time or Custom…),
+  by tags (the shared picker: ✓ only these, ✕ hide these) and by currency. A preview shows the
+  header and the first three rows exactly as the file will have them, and the button reads
+  **Save N rows · size**. **Columns** lets you tick, reorder (drag ≡ or ⋮ Move up / Move down) and
+  rename columns; **Format** sets amounts as 1234.50 (the amount and the main amount), date only,
+  tag numbers instead of names, and the separator (comma, semicolon or tab). **Save as preset** keeps these choices (they sync). **Share** sends the file
+  to another app through the Android share sheet. The core does the filtering, the preview, the
+  count and the size; without filters and with commas the file is the same as before. Keep the
+  `exchange_rate`, `rate_source`, `rate_date`, `main_amount_minor` and `main_currency_code`
+  columns (the Re-importable preset has them) so foreign-currency rows can be imported again.
+- **Import CSV…** adds rows, all or nothing. It reads comma, semicolon and tab files (the separator
+  is found in the header line). It needs `amount_minor`, `spent_at` and `tags` columns in any order;
+  `notes`, `currency_code`, `currency_exponent` and the rate columns are optional (`main_amount`, a
+  main amount written as 1234.50, is read like `main_amount_minor`). A negative main-currency row
+  from an old backup (`-5`) imports back negative.
   A row in a currency other than the main one is imported with its exported rate when it carries
   the rate columns, and only if that rate gives the same main amount; without a rate it is refused
   with a `line N:` error. Rows exported under a different main currency are refused (change the

@@ -166,9 +166,9 @@ data class BulkTagPicker(val groups: List<TagGroup>, val state: TagPickerState)
 
 @Immutable
 data class FilterOptions(
-    val quickTags: List<Tag> = emptyList(),
     val groups: List<TagGroup> = emptyList(),
-    val tagCount: Int = 0,
+    val includeTags: List<Tag> = emptyList(),
+    val excludeTags: List<Tag> = emptyList(),
     val maxAmountMinor: Long = 0,
     val currency: CurrencyFormat = CurrencyFormat("", 0),
 )
@@ -178,6 +178,8 @@ data class Selection(val count: Int, val total: String, val ids: Set<Long>, val 
 
 sealed interface HistoryDialog {
     data object Filter : HistoryDialog
+
+    data class FilterTags(val query: String = "", val category: String? = null) : HistoryDialog
 
     data object AddTags : HistoryDialog
 

@@ -3,7 +3,10 @@ package com.wineff.akonmoney.domain.repository
 import com.wineff.akonmoney.domain.model.AppStateEntry
 import com.wineff.akonmoney.domain.model.BackupSummary
 import com.wineff.akonmoney.domain.model.CsvColumn
+import com.wineff.akonmoney.domain.model.CsvExportRequest
+import com.wineff.akonmoney.domain.model.CsvExportSummary
 import com.wineff.akonmoney.domain.model.CsvImportResult
+import com.wineff.akonmoney.domain.model.CsvPreset
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DateRange
 import com.wineff.akonmoney.domain.model.DaySummary
@@ -248,6 +251,22 @@ interface BackupRepository {
     suspend fun importCsv(bytes: ByteArray): CsvImportResult
 
     suspend fun importCsv(source: FileLocation): CsvImportResult
+}
+
+interface CsvExportRepository {
+    suspend fun defaultHeaders(columns: List<CsvColumn>): List<String>
+
+    suspend fun summary(request: CsvExportRequest): CsvExportSummary
+
+    suspend fun export(request: CsvExportRequest, target: FileLocation): Int
+
+    suspend fun share(request: CsvExportRequest, fileName: String): String
+
+    fun presets(): Flow<List<CsvPreset>>
+
+    suspend fun savePreset(preset: CsvPreset)
+
+    suspend fun deletePreset(name: String)
 }
 
 interface CurrencyRepository {

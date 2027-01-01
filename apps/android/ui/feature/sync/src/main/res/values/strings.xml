@@ -353,6 +353,7 @@
     <string name="sync_screen_momentum">Insights › Momentum</string>
     <string name="sync_screen_impulse">Insights › Impulse</string>
     <string name="sync_screen_inflation">Insights › Lifestyle inflation</string>
+    <string name="sync_screen_csv_export">More › Backup and restore › Export CSV</string>
     <string name="sync_oversized_removed">Setting removed. A backup was saved as %1$s.</string>
 
     <string name="sync_up_to_date_toast">Up to date</string>

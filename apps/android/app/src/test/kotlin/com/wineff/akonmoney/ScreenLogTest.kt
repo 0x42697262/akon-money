@@ -27,6 +27,7 @@ class ScreenLogTest {
                 Route.LifestyleInflation to "lifestyle_inflation",
                 Route.About to "about",
                 Route.Backup to "backup",
+                Route.CsvExport to "csv_export",
                 Route.NeedsDate to "needs_date",
                 Route.AddExpense() to "add_expense",
                 Route.EditExpense(7) to "edit_expense",

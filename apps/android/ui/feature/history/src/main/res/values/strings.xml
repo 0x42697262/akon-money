@@ -40,10 +40,6 @@
     <string name="history_period_three_months">3 months</string>
     <string name="history_period_custom">Custom</string>
     <string name="history_tags">Tags</string>
-    <string name="history_all_tags">All %d</string>
-    <string name="history_fewer_tags">Fewer</string>
-    <string name="history_legend_include">only these</string>
-    <string name="history_legend_exclude">hide these</string>
     <string name="history_amount">Amount</string>
     <string name="history_amount_range">%1$s – %2$s</string>
     <string name="history_amount_from">%1$s+</string>

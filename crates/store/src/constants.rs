@@ -31,6 +31,8 @@ pub const CSV_HEADER_EXCHANGE_RATE: &str = "exchange_rate";
 pub const CSV_HEADER_RATE_SOURCE: &str = "rate_source";
 pub const CSV_HEADER_RATE_DATE: &str = "rate_date";
 pub const CSV_HEADER_MAIN_AMOUNT_MINOR: &str = "main_amount_minor";
+/// The default header of a main amount written divided by the main currency's exponent.
+pub const CSV_HEADER_MAIN_AMOUNT: &str = "main_amount";
 pub const CSV_HEADER_MAIN_CURRENCY_CODE: &str = "main_currency_code";
 
 /// UTF-8 byte order mark written before exported CSV text.
@@ -57,6 +59,17 @@ pub const USER_VERSION_PRAGMA: &str = "user_version";
 pub const DISPLAY_MINUS_SIGN: char = '\u{2212}';
 /// Sign before a negative plain number in CSV export.
 pub const CSV_MINUS_SIGN: char = '-';
+
+/// The separators a CSV import recognizes in the header line, the first winning a tie.
+pub const CSV_IMPORT_SEPARATORS: [char; 3] = [CSV_COMMA, CSV_SEMICOLON, CSV_TAB];
+
+/// The CSV export separators.
+pub const CSV_COMMA: char = ',';
+pub const CSV_SEMICOLON: char = ';';
+pub const CSV_TAB: char = '\t';
+
+/// How many expense rows the CSV export preview shows under the header.
+pub const CSV_PREVIEW_ROWS: usize = 3;
 
 /// Digits per thousands group in rendered amounts.
 pub const THOUSANDS_GROUP_SIZE: usize = 3;

@@ -66,6 +66,15 @@
     <string name="tag_picker_all">All</string>
     <string name="tag_picker_empty">No tags match</string>
     <string name="tag_picker_remove">Remove %1$s</string>
+    <string name="tag_picker_filter_title">Filter by tags</string>
+    <string name="tag_picker_filter_legend">Tap a tag: ✓ only these → ✕ hide these → off</string>
+    <string name="tag_picker_state_only">Only these</string>
+    <string name="tag_picker_state_hidden">Hidden</string>
+    <string name="tag_picker_state_off">Not selected</string>
+    <string name="tag_field_choose">Choose tags</string>
+    <string name="tag_field_all">All tags</string>
+    <string name="tag_field_none">No tags</string>
+    <string name="tag_field_legend">Blue ✓ = only these · Red ✕ = hide these</string>
 
     <string name="day_today">Today</string>
     <string name="day_yesterday">Yesterday</string>

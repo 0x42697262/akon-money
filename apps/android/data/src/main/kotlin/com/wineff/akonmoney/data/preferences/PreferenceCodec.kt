@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.preferences
 
 import com.wineff.akonmoney.data.DataMessages
+import com.wineff.akonmoney.data.backup.CsvPresetCodec
 import com.wineff.akonmoney.data.scan.ScanSettingsCodec
 import com.wineff.akonmoney.data.sync.SyncScheduleCodec
 import com.wineff.akonmoney.domain.DomainConstants
@@ -93,6 +94,7 @@ object PreferenceKeys {
     const val SCENARIOS_SETTINGS = "akon-money:scenarios:settings:v1"
     const val ADD_BUTTON_STYLE = "akon-money:add-button-style:v1"
     const val PAYEE_TAG_MODE = "akon-money:payee-tag-mode:v1"
+    const val CSV_PRESETS = "akon-money:csv-presets:v1"
 }
 
 internal object PreferenceFields {
@@ -244,6 +246,7 @@ object PreferenceCodec {
             PreferenceKeys.IMPULSE_SETTINGS to ::isImpulseSettings,
             PreferenceKeys.SCENARIOS_SETTINGS to ::isScenariosSettings,
             PreferenceKeys.SYNC_SCHEDULE to SyncScheduleCodec::isValid,
+            PreferenceKeys.CSV_PRESETS to CsvPresetCodec::isValid,
         )
 
     fun malformedKeys(raw: Map<String, String>): Set<String> =
