@@ -292,7 +292,7 @@ impl TagIndex {
             self.same_item(&mut out, charge, part, zone);
         }
         if charge {
-            self.charge_name(&mut out, charge_kind(query));
+            self.charge_name(&mut out, charge_kind(query), &tokens(&query.note));
         } else {
             self.tag_names(&mut out, &note_parts, payee.as_deref());
         }
@@ -370,14 +370,17 @@ impl TagIndex {
     }
 
     /// The one tag whose name says the charge: a name that is exactly the charge word first
-    /// ("Fees", "Tax", "Service Charge"), then the shortest name, then the most used.
-    fn charge_name(&self, out: &mut Ranked, kind: ChargeKind) {
+    /// ("Fees", "Tax", "Service Charge"), then the shortest name, then the most used, then a name
+    /// with the note's own word ("fee" for "Bank Fee" over "ATM Fees").
+    fn charge_name(&self, out: &mut Ranked, kind: ChargeKind, note: &[String]) {
+        let echoes = |tag: &TagWords| tag.ordered.iter().any(|word| note.contains(word));
         let best = self.tags.iter().filter_map(|tag| charge_tier(tag, kind).map(|tier| (tier, tag))).min_by(
             |(left_tier, left), (right_tier, right)| {
                 left_tier
                     .cmp(right_tier)
                     .then_with(|| left.name.chars().count().cmp(&right.name.chars().count()))
                     .then_with(|| right.uses.cmp(&left.uses))
+                    .then_with(|| echoes(right).cmp(&echoes(left)))
                     .then_with(|| left.name.cmp(&right.name))
                     .then_with(|| left.id.cmp(&right.id))
             },

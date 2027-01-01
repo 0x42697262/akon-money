@@ -466,3 +466,13 @@ fn a_write_from_another_connection_rebuilds_the_index() {
     cache.suggest(&first, &query, None, &zone()).unwrap();
     assert_eq!(cache.builds(), 2, "this connection's setting write keeps the index");
 }
+
+#[test]
+fn between_equal_fee_names_the_one_with_the_note_word_wins() {
+    let conn = mem();
+    conn.execute("DELETE FROM tags", []).unwrap();
+    add_tag(&conn, 71, "ATM Fees");
+    add_tag(&conn, 79, "Bank Fee");
+    assert_eq!(ids(&suggest(&conn, item("InstaPay fee"))), [79]);
+    assert_eq!(ids(&suggest(&conn, item("ATM fees"))), [71]);
+}
