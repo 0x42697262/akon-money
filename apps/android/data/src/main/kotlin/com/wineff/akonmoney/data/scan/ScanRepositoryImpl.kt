@@ -48,6 +48,14 @@ internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanReposito
 
     override fun dollarCodes(): List<String> = dollars
 
+    override suspend fun mainAmountPlausible(
+        amountMinor: Long,
+        currencyCode: String,
+        mainMinor: Long,
+        mainCode: String,
+        rate: String,
+    ): Boolean = runner.call { core.receiptMainAmountPlausible(amountMinor, currencyCode, mainMinor, mainCode, rate) }
+
     override suspend fun recentCurrencies(): List<String> =
         runner.call { store.recentCurrencies(RECENT_CURRENCIES.toUInt()) }
 
@@ -134,6 +142,7 @@ internal fun ReceiptParseOut.toDomain(mainCode: String = currencyCode): ScanPars
             currencyUnsure = row.currencyUnsure,
             mainAmountMinor = row.mainAmountMinor,
             exactRate = row.exactRate,
+            mainAmountCandidate = row.mainAmountCandidate,
         )
     },
     currencyCode = currencyCode,

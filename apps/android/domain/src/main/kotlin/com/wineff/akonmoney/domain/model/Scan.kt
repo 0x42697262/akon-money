@@ -79,6 +79,7 @@ data class ScanRow(
     val currencyUnsure: Boolean = false,
     val mainAmountMinor: Long? = null,
     val exactRate: String? = null,
+    val mainAmountCandidate: Boolean = false,
 )
 
 data class ScanLine(val label: String, val amountMinor: Long, val reason: ScanLineReason)
