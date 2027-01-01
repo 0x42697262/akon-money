@@ -100,6 +100,24 @@ pub fn rebase_needs(conn: &Connection, new_main_code: &str, zone: &DeviceZone) -
     Ok(needs.into_iter().map(|(rate_date, from_code)| RateNeed { from_code, rate_date }).collect())
 }
 
+/// The dollar the user saves most (a scan reads a bare `$` as it, decision 53): the most
+/// expenses, the latest on a tie; [`receipt::currency::DEFAULT_DOLLAR`] without any.
+pub fn most_used_dollar(conn: &Connection) -> Result<String, StoreError> {
+    let dollars = receipt::currency::DOLLARS;
+    let placeholders = vec!["?"; dollars.len()].join(", ");
+    let found: Option<String> = conn
+        .query_row(
+            &format!(
+                "SELECT currency_code FROM expenses WHERE currency_code IN ({placeholders})
+                 GROUP BY currency_code ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT 1"
+            ),
+            rusqlite::params_from_iter(dollars.iter()),
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(found.unwrap_or_else(|| receipt::currency::DEFAULT_DOLLAR.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;
@@ -164,6 +182,28 @@ mod tests {
         )
         .unwrap();
         conn.last_insert_rowid()
+    }
+
+    fn insert_in(conn: &Connection, code: &str) {
+        conn.execute(
+            "INSERT INTO expenses (amount_minor, currency_code, currency_exponent, notes, spent_at, created_at, updated_at,
+                 main_amount_minor, main_currency_code, exchange_rate, rate_source, rate_date)
+             VALUES (1000, ?1, 2, '', '2026-11-14', '2026-01-01', '2026-01-01', 58000, 'PHP', '58', 'manual', '2026-11-14')",
+            [code],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_most_used_dollar_counts_only_dollars_and_the_latest_wins_a_tie() {
+        let conn = mem();
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
+        for code in ["EUR", "EUR", "EUR", "SGD", "USD", "SGD"] {
+            insert_in(&conn, code);
+        }
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "SGD");
+        insert_in(&conn, "USD");
+        assert_eq!(crate::read::currency::most_used_dollar(&conn).unwrap(), "USD");
     }
 
     #[test]
