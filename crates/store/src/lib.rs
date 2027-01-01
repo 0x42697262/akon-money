@@ -37,6 +37,7 @@ pub mod scenario_json;
 pub mod spent_at;
 pub mod starter;
 pub mod sync;
+pub mod usually_next_json;
 pub mod write;
 
 #[cfg(test)]

@@ -7,10 +7,14 @@ import com.wineff.akonmoney.domain.DomainConstants
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.DaySummary
+import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.ExpenseSort
+import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.model.UsualNext
 import com.wineff.akonmoney.domain.preferences.HistoryGroup
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.Preferences
@@ -20,6 +24,7 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
 import com.wineff.akonmoney.ui.core.components.tagpicker.SavedTagPicker
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
@@ -37,6 +42,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,7 +58,9 @@ import kotlinx.coroutines.launch
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 class HistoryViewModel(
     private val savedState: SavedStateHandle,
@@ -61,6 +69,7 @@ class HistoryViewModel(
     private val currency: CurrencyRepository,
     private val preferences: PreferencesRepository,
     private val clock: Clock,
+    private val usuallyNext: UsuallyNextRepository,
 ) : ViewModel() {
     private val today: LocalDate = LocalDate.now(clock)
     private val filter: StateFlow<HistoryFilter> =
@@ -130,9 +139,20 @@ class HistoryViewModel(
             bulk?.let { if (it.removing) HistoryDialog.RemoveTags else HistoryDialog.AddTags } ?: open
         }
     private val ui = combine(selected, shownDialog, dayExpenses, picker, ::Ui)
+    private val usualDay = MutableStateFlow(today)
+    private val usualGone = MutableStateFlow<Set<String>>(emptySet())
+    private var usualNow: List<UsualNext> = emptyList()
+    private val usual =
+        combine(
+            usualDay.flatMapLatest { day ->
+                usuallyNext.predictions(day).catch { emit(emptyList()) }.map { UsualToday(day, it) }
+            },
+            usualGone,
+        ) { current, gone -> current.copy(found = current.found.filterNot { it.member in gone }) }
+            .onEach { usualNow = it.found }
 
     val state: StateFlow<HistoryState> =
-        combine(data, meta, ui, ::buildState)
+        combine(data, meta, ui, usual, ::buildState)
             .recoverLoad(loadRetry) { HistoryState(today = today, filter = filter.value, load = LoadState.Error) }
             .stateIn(
                 viewModelScope,
@@ -393,7 +413,71 @@ class HistoryViewModel(
         return rows
     }
 
-    private fun buildState(data: Data, meta: Meta, ui: Ui): HistoryState {
+    fun addUsual(member: String) {
+        if (member in usualGone.value) return
+        val found = usualNow.firstOrNull { it.member == member } ?: return
+        val day = usualDay.value
+        usualGone.update { it + member }
+        viewModelScope.launch {
+            try {
+                val rate =
+                    if (found.currency.code == currency.mainCurrency().first().code) {
+                        null
+                    } else {
+                        when (val resolution = currency.rateFor(found.currency.code, day)) {
+                            RateResolution.Same -> null
+
+                            is RateResolution.Resolved -> resolution.rate
+
+                            is RateResolution.NeedsManualRate -> {
+                                usualGone.update { it - member }
+                                eventChannel.send(HistoryEvent.OpenAdd(found.toSeed(day)))
+                                return@launch
+                            }
+                        }
+                    }
+                expenses.create(
+                    ExpenseDraft(
+                        amount = DraftAmount.Minor(found.amountMinor),
+                        notes = found.note,
+                        spentAt = OffsetDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS),
+                        tagIds = found.tagIds,
+                        currencyCode = found.currency.code,
+                        rate = rate,
+                    ),
+                )
+            } catch (error: DomainError) {
+                usualGone.update { it - member }
+                eventChannel.send(HistoryEvent.Error(error.code))
+            }
+        }
+    }
+
+    fun refreshDay() {
+        val day = LocalDate.now(clock)
+        if (day == usualDay.value) return
+        usualGone.value = emptySet()
+        usualDay.value = day
+    }
+
+    fun dismissUsual(member: String) {
+        val found = usualNow.firstOrNull { it.member == member } ?: return
+        usualGone.update { it + member }
+        viewModelScope.launch {
+            try {
+                usuallyNext.dismiss(found, usualDay.value)
+            } catch (error: DomainError) {
+                eventChannel.send(HistoryEvent.Error(error.code))
+            }
+        }
+    }
+
+    fun openUsual(member: String) {
+        val found = usualNow.firstOrNull { it.member == member } ?: return
+        viewModelScope.launch { eventChannel.send(HistoryEvent.OpenAdd(found.toSeed(usualDay.value))) }
+    }
+
+    private fun buildState(data: Data, meta: Meta, ui: Ui, usual: UsualToday): HistoryState {
         val format = data.currency.format()
         val allTags = meta.tags
         val tagsById = allTags.associateBy { it.id }
@@ -442,6 +526,12 @@ class HistoryViewModel(
             selection = selection,
             dialog = ui.dialog,
             tagPicker = ui.picker?.let { bulkPickerOf(it, allGroups, selection, meta.preferences.categories) },
+            usuallyNext =
+            usual.found
+                .takeIf { showsUsuallyNext(data.filter, group, selection != null) }
+                .orEmpty()
+                .map { it.toRow(tagsById) },
+            usuallyNextDay = usual.day,
         )
     }
 
@@ -523,6 +613,8 @@ class HistoryViewModel(
         val day: SelectedExpenses?,
         val picker: SavedBulkPicker?,
     )
+
+    private data class UsualToday(val day: LocalDate, val found: List<UsualNext>)
 
     private data class MonthSelection(val month: YearMonth, val range: DayRange)
 

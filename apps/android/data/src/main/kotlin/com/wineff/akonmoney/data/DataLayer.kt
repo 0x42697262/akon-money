@@ -45,6 +45,7 @@ import com.wineff.akonmoney.data.sync.WorkManagerSyncScheduling
 import com.wineff.akonmoney.data.sync.syncAfterLocalWrites
 import com.wineff.akonmoney.data.tag.TagRepositoryImpl
 import com.wineff.akonmoney.data.unusual.UnusualRepositoryImpl
+import com.wineff.akonmoney.data.usual.UsuallyNextRepositoryImpl
 import com.wineff.akonmoney.domain.repository.BackupRepository
 import com.wineff.akonmoney.domain.repository.CompareRepository
 import com.wineff.akonmoney.domain.repository.CsvExportRepository
@@ -62,6 +63,7 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
@@ -121,6 +123,7 @@ class DataLayer internal constructor(
     val expenses: ExpenseRepository = ExpenseRepositoryImpl(runner)
     val dateRepair: DateRepairRepository = DateRepairRepositoryImpl(runner)
     val tags: TagRepository = TagRepositoryImpl(runner)
+    val usuallyNext: UsuallyNextRepository = UsuallyNextRepositoryImpl(runner)
     val reports: ReportRepository = ReportRepositoryImpl(runner)
     val currency: CurrencyRepository = CurrencyRepositoryImpl(runner, rateSource)
     val preferences: PreferencesRepository = PreferencesRepositoryImpl(runner)

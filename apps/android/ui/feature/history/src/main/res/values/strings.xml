@@ -14,6 +14,16 @@
 
     <string name="history_bubble">%1$s · %2$s</string>
 
+    <string name="history_usual_label">Usually next</string>
+    <string name="history_usual_label_tags">Usually next ·</string>
+    <string name="history_usual_open">Edit before adding</string>
+    <string name="history_usual_add">Add %1$s now</string>
+    <string name="history_usual_dismiss">Hide %1$s for today</string>
+    <plurals name="history_usual_description">
+        <item quantity="one">Usually next: %1$s, %2$s. Saved with %3$s %4$d time.</item>
+        <item quantity="other">Usually next: %1$s, %2$s. Saved with %3$s %4$d times.</item>
+    </plurals>
+
     <string name="history_selected">%1$d selected · %2$s</string>
     <string name="history_select_all">Select all</string>
     <string name="history_add_tags">Add tags</string>

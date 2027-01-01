@@ -31,6 +31,8 @@ pub struct Store {
     path: Mutex<String>,
     /// The tag-suggestion index, kept between calls (always locked after `conn`).
     suggestions: Mutex<store::read::tag_suggestions::Cache>,
+    /// The "Usually next" index, kept between calls (always locked after `conn`).
+    next: Mutex<store::read::usually_next::Cache>,
 }
 
 fn zone_of(zone_id: &str) -> Result<LocalZone, FfiError> {
@@ -101,11 +103,11 @@ fn analytics_tags(tags: Vec<store::models::Tag>) -> Vec<analytics::input::TagRef
 }
 
 #[allow(clippy::disallowed_methods)]
-fn now() -> DateTime<Utc> {
+pub(crate) fn now() -> DateTime<Utc> {
     Utc::now()
 }
 
-fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
+pub(crate) fn date_of(text: &str) -> Result<NaiveDate, FfiError> {
     analytics::calendar::parse_date(text)
         .ok_or_else(|| FfiError::invalid(ErrorCode::ReportDateInvalid { value: text.to_string() }))
 }
@@ -125,7 +127,12 @@ impl Store {
     /// A store whose brand-new database starts with the legacy seed, for the tests written against it.
     pub(crate) fn open_with_legacy_seed(path: String) -> Result<Self, FfiError> {
         let conn = store::db::open_with(&path, now(), store::db::StarterTags::LegacySeed)?;
-        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path), suggestions: Mutex::default() })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path: Mutex::new(path),
+            suggestions: Mutex::default(),
+            next: Mutex::default(),
+        })
     }
 }
 
@@ -134,7 +141,12 @@ impl Store {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Self, FfiError> {
         let conn = store::db::open(&path, now())?;
-        Ok(Self { conn: Mutex::new(conn), path: Mutex::new(path), suggestions: Mutex::default() })
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path: Mutex::new(path),
+            suggestions: Mutex::default(),
+            next: Mutex::default(),
+        })
     }
 
     /// How many expenses are "pending rebase" (§7.5): positive, in another main currency than the
@@ -377,6 +389,7 @@ impl Store {
         let mut conn = self.conn()?;
         let restored = store::write::backup::restore_from_file(&mut conn, &candidate_path, now())?;
         self.suggestions().clear();
+        self.next().clear();
         Ok(restored.into())
     }
 
@@ -767,6 +780,11 @@ impl Store {
     /// The suggestion cache; a poisoned lock only loses the kept index.
     fn suggestions(&self) -> MutexGuard<'_, store::read::tag_suggestions::Cache> {
         self.suggestions.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The "Usually next" cache; a poisoned lock only loses the kept index.
+    pub(crate) fn next(&self) -> MutexGuard<'_, store::read::usually_next::Cache> {
+        self.next.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Tag suggestions from the kept index (`receipts::suggest_tags`).

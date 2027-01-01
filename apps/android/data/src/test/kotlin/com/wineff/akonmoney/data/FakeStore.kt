@@ -23,11 +23,13 @@ import com.wineff.akonmoney.ffi.DrillDownOut
 import com.wineff.akonmoney.ffi.DrillFilterInput
 import com.wineff.akonmoney.ffi.DrillPartInput
 import com.wineff.akonmoney.ffi.DuplicateQueryInput
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
 import com.wineff.akonmoney.ffi.ExtendedOptionsInput
 import com.wineff.akonmoney.ffi.ExtendedReportOut
+import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.ImpulseOptionsInput
 import com.wineff.akonmoney.ffi.ImpulseOut
@@ -55,6 +57,7 @@ import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
+import com.wineff.akonmoney.ffi.UsualNextOut
 import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
 import com.wineff.akonmoney.ffi.WhatIfEditInput
 import com.wineff.akonmoney.ffi.WhatIfGoalOut
@@ -91,6 +94,10 @@ val TEST_TIERS =
 open class FakeStore : StoreInterface {
     val appState = linkedMapOf<String, String>()
     val payeeModes = mutableListOf<PayeeTagModeInput>()
+    var usualNext: List<UsualNextOut> = emptyList()
+    val usualNextAsked = mutableListOf<Triple<String, String, PayeeTagModeInput>>()
+    val usualNextDismissed = mutableListOf<List<String>>()
+    var usualNextFailures = 0
     val rates = mutableMapOf<Triple<String, String, String>, StoredRateOut>()
     var mainCode = "PHP"
 
@@ -173,6 +180,19 @@ open class FakeStore : StoreInterface {
     ): List<List<SuggestedTagOut>> {
         payeeModes += payeeMode
         return queries.map { emptyList() }
+    }
+
+    override fun usuallyNext(today: String, zoneId: String, payeeMode: PayeeTagModeInput): List<UsualNextOut> {
+        usualNextAsked += Triple(today, zoneId, payeeMode)
+        if (usualNextFailures > 0) {
+            usualNextFailures -= 1
+            throw FfiException.Storage(ErrorCode.StorageFailed, "usually next unreadable")
+        }
+        return usualNext
+    }
+
+    override fun dismissUsuallyNext(member: String, today: String, zoneId: String) {
+        usualNextDismissed += listOf(member, today, zoneId)
     }
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =

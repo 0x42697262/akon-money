@@ -104,6 +104,9 @@ class HistoryActions(
     val onGroup: (HistoryGroup) -> Unit = {},
     val onDrill: (TimelineGroup, LocalDate, LocalDate) -> Unit = { _, _, _ -> },
     val onRetry: () -> Unit = {},
+    val onAddUsual: (String) -> Unit = {},
+    val onDismissUsual: (String) -> Unit = {},
+    val onOpenUsual: (String) -> Unit = {},
 )
 
 @Composable

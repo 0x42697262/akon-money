@@ -26,6 +26,7 @@ import com.wineff.akonmoney.domain.repository.ReportRepository
 import com.wineff.akonmoney.domain.repository.ScenariosRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.repository.UnusualRepository
+import com.wineff.akonmoney.domain.repository.UsuallyNextRepository
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.domain.scan.ScanSession
@@ -43,6 +44,7 @@ interface AppContainer {
     val expenses: ExpenseRepository
     val dateRepair: DateRepairRepository
     val tags: TagRepository
+    val usuallyNext: UsuallyNextRepository
     val reports: ReportRepository
     val currency: CurrencyRepository
     val preferences: PreferencesRepository
@@ -86,6 +88,7 @@ class DataAppContainer(context: Context, syncConfiguration: SyncConfiguration?) 
     override val expenses: ExpenseRepository get() = data.expenses
     override val dateRepair: DateRepairRepository get() = data.dateRepair
     override val tags: TagRepository get() = data.tags
+    override val usuallyNext: UsuallyNextRepository get() = data.usuallyNext
     override val reports: ReportRepository get() = data.reports
     override val currency: CurrencyRepository get() = data.currency
     override val preferences: PreferencesRepository get() = data.preferences
