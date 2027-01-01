@@ -45,6 +45,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0032](0032-receipt-import-parser-first.md) | Receipt import: one expense per printed row, read by on-device OCR and a Rust parser, no schema change, tags from history (M1a built) |
 | [0033](0033-generic-default-tags-for-new-installs.md) | Generic default tags and categories for new installs, written when the database is created; existing databases keep their tags, no migration |
 | [0034](0034-one-tag-suggestion-core.md) | One tag-suggestion core for Scan and the editor: payees in confirmation notes, generic words never matched, fee rows learn per payee, the memory derived from tagged expenses, no model |
+| [0036](0036-csv-export-screen-and-tag-filter-mode.md) | A CSV export screen (presets, date, tag and currency filters, a core preview, saved presets that sync, Share) and one tag picker with a filter mode for the History filter and the export |
 
 ## Planning IDs cited in commits and tracked files
 
