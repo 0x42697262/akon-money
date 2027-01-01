@@ -23,6 +23,7 @@ internal object SettingScreens {
             "akon-money:dashboard:" to SettingScreen.Insights,
             "akon-money:insights-" to SettingScreen.Insights,
             "akon-money:scan-" to SettingScreen.Settings,
+            "akon-money:csv-presets" to SettingScreen.CsvExport,
         )
 
     private val settingsKeys: Set<String> =
