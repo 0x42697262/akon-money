@@ -42,9 +42,13 @@ third state only where it filters.
   - Filters: This month, Last month, This year, All time, or Custom… (a date range picker); tags in
     filter mode (any of the ✓ tags, none of the ✕ tags); the currency (All plus the currencies in
     use, shown when more than one is in use).
-  - Columns sheet: check, drag ≡ to reorder, ✎ to rename; Format sheet: amounts as 1234.50, date
-    only, tag numbers instead of names (today's per-column option, kept), and the separator
-    (comma, semicolon or tab).
+  - Columns sheet: check, drag ≡ to reorder (or ⋮ Move up / Move down, also offered to screen
+    readers as custom actions), ✎ to rename; Format sheet: amounts as 1234.50 (both the amount and
+    the main amount), date only, tag numbers instead of names (today's per-column option, kept), and
+    the separator (comma, semicolon or tab).
+  - In filter mode each picker row and each chip announces its state ("Only these", "Hidden",
+    "Not selected") as its `stateDescription`; both screens run the picker's own `cycle` and
+    `remove` rules.
 - **Rust computes the export** (`store::read::csv_export`): `CsvExportFilter` (inclusive local dates
   in the device zone, included and excluded tag ids, a currency code) and `CsvSeparator`;
   `filtered_csv_bytes` writes the file and `summary` returns the preview (the header and the first
@@ -53,15 +57,27 @@ third state only where it filters.
   without one it is kept, as before. A field holding the separator is quoted. FFI:
   `export_csv_filtered`, `csv_export_summary`. The unfiltered comma export is byte-identical to the
   old one: goldens of the synthetic database pin it.
+- **The main amount can be divided** (round 2): an additive column flag `main_amount_divided`
+  (`#[serde(default)]`, off by default, so old configurations and their output do not change)
+  writes `main_amount_minor` divided by the main currency's exponent under the default header
+  `main_amount`. Import reads a `main_amount` column as a decimal in the row's main currency (a
+  decimal under `main_amount_minor` is still refused). "Amounts as 1234.50" sets both flags.
+- **Import reads every separator** (round 2): the separator is whichever of comma, semicolon and tab
+  appears most often outside quotes in the header line (comma on a tie), so a Re-importable or
+  Spreadsheet file in any separator imports again; Main currency only has no `amount_minor` and is
+  not importable.
 - **Saved presets** live in a new `app_state` key, `akon-money:csv-presets:v1`: a JSON array of
-  `{"name","columns":[{"key","header"}],"amounts_divided","date_only","tags_as_ids","separator"}`,
+  `{"version":1,"name","columns":[{"key","header"}],"amounts_divided","date_only","tags_as_ids","separator"}`,
   the chosen columns in order, keys as the CSV header names, separators `comma`, `semicolon`,
   `tab`. It syncs as its exact string (no tag ids inside). A value that is not an array is ignored;
-  a preset with a blank or repeated name, no columns, an unknown or repeated key, a non-boolean flag
-  or an unknown separator is dropped. There was no CSV column setting before: the dialog always
-  started from the core's default columns.
-- **Share** writes the file to `cacheDir/csv-share/` (the folder is emptied first, so only the
-  latest shared file stays) and opens the Android share sheet through a `FileProvider`
+  a version 1 preset with a blank or repeated name, no columns, an unknown or repeated key, a
+  non-boolean flag or an unknown separator is not shown, and unknown fields are ignored. Saving
+  or deleting one preset reads the stored value in the same write and changes only the entries
+  with that name, so a preset this version cannot read (a newer `version`, or a key it does not
+  know) survives, and a save made before the list has loaded cannot overwrite it. There was no
+  CSV column setting before: the dialog always started from the core's default columns.
+- **Share** writes the file to `cacheDir/csv-share/` (the folder is emptied before each share and
+  when the app starts, so at most the latest shared file stays, and only while the app runs) and opens the Android share sheet through a `FileProvider`
   (`${applicationId}.csv-share`, `FLAG_GRANT_READ_URI_PERMISSION`). No permission is added.
 
 ## Consequences
@@ -70,7 +86,7 @@ third state only where it filters.
   screenshots replace `s6-history-filter.png` and `t048-csv-dialog.png`.
 - The core reads every expense for each preview; on the synthetic 2,169-row database that is one
   query and one render per change, the same work the old dialog did to show the size.
-- Main amounts stay in minor units when "Amounts as 1234.50" is on (the rule from before); the
-  Main currency only preset therefore writes whole minor units for its amount column.
+- The Backup screen's Export CSV row no longer shows the size of a full default export: it would
+  not match what the screen exports (This month, Spreadsheet), and measuring it rendered every row.
 - The Backup screen's **Export CSV…** row opens the screen; `BackupDialog.CsvExport`,
   `CsvColumnDraft` and the arrow and header-field rows are gone.
