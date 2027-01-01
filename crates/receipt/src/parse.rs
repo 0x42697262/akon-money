@@ -145,6 +145,10 @@ pub struct Row {
     /// row's exact main amount, in the main currency's minor units.
     pub main_minor: Option<i64>,
     pub(crate) mark: Option<Mark>,
+    /// `main_minor` is a pair's unmarked side (rule 3 of decision 53's evidence model): a
+    /// candidate the review keeps only when its implied rate is within
+    /// [`crate::currency::PAIR_RATE_TOLERANCE_PERCENT`] of the day's rate.
+    pub main_candidate: bool,
     /// The printed amount had more decimals than the scan's minor units hold.
     pub(crate) inexact: bool,
 }
@@ -429,6 +433,8 @@ pub(crate) struct Amount {
     pub(crate) mark: Option<Mark>,
     /// Its main-currency amount printed beside it (decision 53).
     pub(crate) main_minor: Option<i64>,
+    /// `main_minor` came from an unmarked amount: a candidate to check against the day's rate.
+    pub(crate) main_candidate: bool,
     pub(crate) inexact: bool,
 }
 
@@ -652,26 +658,36 @@ fn pair_converted(
 ) {
     let is_main = |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)) == Some(main);
     let is_foreign = |amount: &Amount| amount.mark.is_some_and(|mark| mark.code(false) != Some(main));
-    let named_foreign =
-        |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)).is_some_and(|code| code != main);
     let found = (1..amounts.len()).find_map(|second| {
         let first = second.checked_sub(1)?;
         let (one, two) = (amounts.get(first)?, amounts.get(second)?);
         let positive = one.minor > 0 && two.minor > 0 && !one.credit && !two.credit;
-        let quantity = two.minor.checked_rem(one.minor) == Some(0);
-        let unmarked_main = named_foreign(one) && two.mark.is_none() && !quantity;
-        match ((is_foreign(one) && is_main(two)) || unmarked_main, is_main(one) && is_foreign(two)) {
+        match (is_foreign(one) && is_main(two), is_main(one) && is_foreign(two)) {
             (true, _) if positive => Some((first, second)),
             (_, true) if positive => Some((second, first)),
             _ => None,
         }
     });
-    let Some((foreign, main_at)) = found else { return };
+    if let Some((foreign, main_at)) = found {
+        merge_pair(amounts, pairs, set_aside, (foreign, main_at), false);
+    }
+}
+
+/// Makes the amount at `main_at` the exact main amount of the one at `foreign`: it becomes a
+/// [`LineReason::Converted`] line and the foreign amount takes its place in the amount column.
+fn merge_pair(
+    amounts: &mut Vec<Amount>,
+    pairs: &mut Vec<(String, i64)>,
+    set_aside: &mut Vec<(String, i64, LineReason)>,
+    (foreign, main_at): (usize, usize),
+    candidate: bool,
+) {
     let (Some(main_amount), Some(main_pair)) = (amounts.get(main_at), pairs.get(main_at)) else { return };
     let (main_minor, main_right, main_center) = (main_amount.minor, main_amount.right_x, main_amount.center_x);
     let main_label = main_pair.0.clone();
     if let Some(amount) = amounts.get_mut(foreign) {
         amount.main_minor = Some(main_minor);
+        amount.main_candidate = candidate;
         if main_right > amount.right_x {
             amount.right_x = main_right;
             amount.center_x = main_center;
@@ -687,6 +703,42 @@ fn pair_converted(
     amounts.remove(main_at);
     pairs.remove(main_at);
     set_aside.push((label, main_minor, LineReason::Converted));
+}
+
+/// Rule 3 of the evidence model (decision 53): on a page with main-currency evidence, an unmarked
+/// amount right of the one amount with a named foreign currency on its row is that purchase's
+/// main side, proposed as a candidate the review checks against the day's rate. Never when it is
+/// a multiple of the foreign amount (a quantity), equals a foreign-marked amount elsewhere (a
+/// total) or the sum of the foreign-marked amounts.
+fn pair_unmarked(infos: &mut [Info], rows: &[VisualRow], main: &str) {
+    if !crate::settle::main_evidence(rows, infos, main) {
+        return;
+    }
+    let named = |amount: &Amount| amount.mark.and_then(|mark| mark.code(false)).filter(|code| *code != main);
+    let foreign: Vec<i64> = infos
+        .iter()
+        .flat_map(|info| info.amounts.iter())
+        .filter(|amount| named(amount).is_some())
+        .map(|amount| amount.minor)
+        .collect();
+    let foreign_sum = checked_sum(foreign.iter().copied());
+    for info in infos.iter_mut() {
+        if info.amounts.iter().filter(|amount| named(amount).is_some()).count() != 1 {
+            continue;
+        }
+        let found = (1..info.amounts.len()).find(|second| {
+            let Some(first) = second.checked_sub(1) else { return false };
+            let (Some(one), Some(two)) = (info.amounts.get(first), info.amounts.get(*second)) else { return false };
+            let positive = one.minor > 0 && two.minor > 0 && !one.credit && !two.credit;
+            let quantity = two.minor.checked_rem(one.minor) == Some(0);
+            let a_total = foreign.contains(&two.minor) || foreign_sum == Some(two.minor);
+            positive && named(one).is_some() && two.mark.is_none() && !quantity && !a_total
+        });
+        if let Some(second) = found {
+            let first = second.saturating_sub(1);
+            merge_pair(&mut info.amounts, &mut info.pairs, &mut info.set_aside, (first, second), true);
+        }
+    }
 }
 
 /// The same pairing across two rows: a foreign amount, and right below it a main-currency amount
@@ -792,6 +844,7 @@ fn row_info(row: &VisualRow, exponent: u32, main: &str) -> Info {
                 credit,
                 mark,
                 main_minor: None,
+                main_candidate: false,
                 inexact: token.inexact,
             });
             pairs.push((trim_label(&label), minor));
@@ -1399,6 +1452,11 @@ fn token_inexact(infos: &[Info], (row, index): Token) -> bool {
     infos.get(row).and_then(|info| info.amounts.get(index)).is_some_and(|amount| amount.inexact)
 }
 
+/// Whether a token's main amount is an unmarked pair candidate.
+fn token_candidate(infos: &[Info], (row, index): Token) -> bool {
+    infos.get(row).and_then(|info| info.amounts.get(index)).is_some_and(|amount| amount.main_candidate)
+}
+
 fn item_of(info: &Info, token: Token, amount: i64, flags: Vec<RowFlag>) -> Item {
     Item {
         name: collapse(&info.label),
@@ -1425,6 +1483,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let mut infos: Vec<Info> = rows.iter().map(|row| row_info(row, exponent, &options.currency)).collect();
     mark_columns(&rows, &mut infos);
     pair_converted_rows(&mut infos, &options.currency);
+    pair_unmarked(&mut infos, &rows, &options.currency);
     let unclear = match crate::confirm::read(page, &lines, &rows, &infos, options) {
         crate::confirm::Reading::Confirmed(mut confirmed) => {
             crate::settle::settle(&mut confirmed, &rows, &infos, options);
@@ -1746,6 +1805,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 main_minor,
                 mark,
                 inexact: token_inexact(&infos, item.token),
+                main_candidate: token_candidate(&infos, item.token),
             }
         })
         .collect();
@@ -1766,6 +1826,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
         main_minor: token_mark(&infos, token).1,
         mark: token_mark(&infos, token).0,
         inexact: token_inexact(&infos, token),
+        main_candidate: token_candidate(&infos, token),
     };
     let charge_flags = || if slip_includes_charges { vec![RowFlag::MaybeDuplicateLine] } else { Vec::new() };
     if let Some((label, minor, token)) = &summary.service {
@@ -1811,6 +1872,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 main_minor: token_mark(&infos, token).1,
                 mark: token_mark(&infos, token).0,
                 inexact: token_inexact(&infos, token),
+                main_candidate: token_candidate(&infos, token),
             },
         );
     }
@@ -1860,6 +1922,7 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
                 main_minor: amount.main_minor,
                 mark: amount.mark,
                 inexact: amount.inexact,
+                main_candidate: amount.main_candidate,
             });
         }
     }

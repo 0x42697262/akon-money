@@ -557,6 +557,10 @@ fn confirmed(
             .get(field.row)
             .and_then(|info| info.amounts.get(field.index))
             .is_some_and(|amount| amount.inexact),
+        main_candidate: infos
+            .get(field.row)
+            .and_then(|info| info.amounts.get(field.index))
+            .is_some_and(|amount| amount.main_candidate),
     };
     let mut amount_row = None;
     let mut fee_row = None;

@@ -65,6 +65,10 @@ pub const KNOWN: &[Known] = &[
 /// most used one.
 pub const DOLLARS: &[&str] = &["USD", "SGD", "AUD", "HKD", "CAD", "NZD", "TWD"];
 
+/// How far (in percent of the day's rate) the rate implied by a pair's unmarked main side may be
+/// from the day's rate before the review drops it (decision 53, rule 3).
+pub const PAIR_RATE_TOLERANCE_PERCENT: u32 = 20;
+
 /// The currency assumed for a bare `$` when the user has never saved a dollar.
 pub const DEFAULT_DOLLAR: &str = "USD";
 
@@ -219,6 +223,7 @@ const SYMBOLS: &[(&str, Names)] = &[
     ("C$", Names::Code("CAD")),
     ("RM", Names::Code("MYR")),
     ("Rp", Names::Code("IDR")),
+    ("Php", Names::Code("PHP")),
     ("¥", Names::Yen),
     ("円", Names::Code(YEN)),
     ("元", Names::Code(YUAN)),
