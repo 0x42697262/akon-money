@@ -458,3 +458,49 @@ fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
     assert_eq!(old.len(), LIMIT as usize);
     assert_eq!(old[0].reason, SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 3, set: false });
 }
+
+fn statement() -> OcrPageInput {
+    let amount = |text: &str, row: usize| line(text, row, 760.0 - 18.0 * text.len() as f64);
+    let lines = vec![
+        line("Dec 27, 2026", 0, 40.0),
+        line("NETFLIX.COM USD 15.49", 1, 40.0),
+        amount("899.00", 1),
+        line("JOLLIBEE", 2, 40.0),
+        amount("245.00", 2),
+    ];
+    OcrPageInput { width: 800, height: 300, lines }
+}
+
+#[test]
+fn a_pair_is_decided_by_the_stored_rate_of_its_day() {
+    let offline = store("pair_offline");
+    let parsed = offline.read_receipt(statement(), MANILA.into()).unwrap();
+    let rows: Vec<_> =
+        parsed.rows.iter().map(|row| (row.amount_minor, row.currency_code.as_str(), row.included)).collect();
+    assert_eq!(rows, [(89_900, "USD", true), (24_500, "PHP", true), (1_549, "USD", false)]);
+    assert!(parsed.rows[0].currency_unsure);
+    assert_eq!(parsed.rate_needs.len(), 1);
+    assert_eq!(
+        (parsed.rate_needs[0].from_code.as_str(), parsed.rate_needs[0].rate_date.as_str()),
+        ("USD", "2026-12-27")
+    );
+
+    let stored = store("pair_stored");
+    stored
+        .remember_rate(
+            "USD".into(),
+            "PHP".into(),
+            akon_ffi::records::RateInputRecord {
+                rate: "58.15".into(),
+                source: akon_ffi::records::RateSourceInput::Ecb,
+                date: "2026-12-25".into(),
+            },
+        )
+        .unwrap();
+    let parsed = stored.read_receipt(statement(), MANILA.into()).unwrap();
+    let netflix = &parsed.rows[0];
+    assert_eq!((netflix.amount_minor, netflix.currency_code.as_str()), (1_549, "USD"));
+    assert_eq!((netflix.main_amount_minor, netflix.exact_rate.as_deref()), (Some(89_900), Some("58.0374")));
+    assert!(!netflix.currency_unsure);
+    assert_eq!((parsed.rows[1].currency_code.as_str(), parsed.rows[1].currency_unsure), ("PHP", false));
+}

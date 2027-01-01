@@ -12,7 +12,7 @@ use store::models::{
 };
 
 use crate::error::FfiError;
-use crate::records::{ExpenseRecordOut, NewExpenseInput};
+use crate::records::{ExpenseRecordOut, NewExpenseInput, RateNeedOut};
 use crate::store_object::Store;
 
 const DATE_FORMAT: &str = "%Y-%m-%d";
@@ -202,9 +202,6 @@ pub struct ReceiptRowOut {
     pub currency_unsure: bool,
     /// The same purchase printed in the main currency: the row's exact main amount.
     pub main_amount_minor: Option<i64>,
-    /// `main_amount_minor` came from an unmarked amount (rule 3 of decision 53): the review keeps
-    /// it only when `receipt_main_amount_plausible` accepts it at the day's rate.
-    pub main_amount_candidate: bool,
     /// The manual rate that converts `amount_minor` to exactly `main_amount_minor`, for the save.
     pub exact_rate: Option<String>,
 }
@@ -246,6 +243,9 @@ pub struct ReceiptParseOut {
     /// A confirmation's payee or biller as printed; never an account, a reference or a bank.
     pub payee: Option<String>,
     pub problems: Vec<ReceiptProblemOut>,
+    /// The currencies and days whose stored rate decides a pair on this page (decision 53): the
+    /// app may fetch them and read the page again.
+    pub rate_needs: Vec<RateNeedOut>,
 }
 
 fn kind_out(kind: RowKind) -> ReceiptRowKindOut {
@@ -385,7 +385,6 @@ fn into_out(parsed: receipt::Parse, main: &store::currency::Currency) -> Receipt
                     .main_minor
                     .and_then(|main_minor| exact_rate_of(row.amount_minor, &row.currency.code, main_minor, main)),
                 main_amount_minor: row.main_minor,
-                main_amount_candidate: row.main_candidate,
                 currency_source: source_of(row.currency.source),
                 currency_unsure: row.currency.unsure,
                 currency_code: row.currency.code,
@@ -424,6 +423,11 @@ fn into_out(parsed: receipt::Parse, main: &store::currency::Currency) -> Receipt
             })
             .collect(),
         problems: parsed.problems.into_iter().map(problem_out).collect(),
+        rate_needs: parsed
+            .rate_needs
+            .into_iter()
+            .map(|need| RateNeedOut { from_code: need.code, rate_date: day(need.date) })
+            .collect(),
     }
 }
 
@@ -435,6 +439,17 @@ pub fn parse_on(
     currency_code: &str,
     dollar_code: &str,
 ) -> Result<ReceiptParseOut, FfiError> {
+    let (parsed, currency) = parse_with(&page.into(), today, currency_code, dollar_code, Vec::new())?;
+    Ok(into_out(parsed, currency))
+}
+
+fn parse_with(
+    page: &OcrPage,
+    today: NaiveDate,
+    currency_code: &str,
+    dollar_code: &str,
+    day_rates: Vec<receipt::parse::DayRate>,
+) -> Result<(receipt::Parse, &'static store::currency::Currency), FfiError> {
     let currency = store::currency::lookup(currency_code)
         .ok_or_else(|| FfiError::invalid(ErrorCode::UnknownCurrency { code: currency_code.to_string() }))?;
     let options = receipt::Options {
@@ -443,8 +458,24 @@ pub fn parse_on(
         symbol: currency.symbol.to_string(),
         currency: currency.code.to_string(),
         dollar: dollar_code.to_string(),
+        day_rates,
     };
-    Ok(into_out(receipt::parse(&page.into(), &options), currency))
+    Ok((receipt::parse(page, &options), currency))
+}
+
+/// The store's day rates for the pairs a first reading found (decision 53, rule 2).
+fn day_rates_for(
+    conn: &rusqlite::Connection,
+    needs: &[receipt::parse::RateNeed],
+    main: &str,
+) -> Result<Vec<receipt::parse::DayRate>, FfiError> {
+    let mut rates = Vec::new();
+    for need in needs {
+        if let Some(stored) = store::read::currency::day_rate(conn, &need.code, main, &day(need.date))? {
+            rates.push(receipt::parse::DayRate { code: need.code.clone(), date: need.date, rate: stored.rate });
+        }
+    }
+    Ok(rates)
 }
 
 #[allow(clippy::disallowed_methods)]
@@ -468,32 +499,6 @@ pub fn parse_receipt(
         .local_date(&now().to_rfc3339())
         .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.clone() }))?;
     parse_on(page, today, &currency_code, &dollar_code)
-}
-
-/// Whether a scanned row's candidate main amount fits the day's `rate`: within
-/// `receipt::currency::PAIR_RATE_TOLERANCE_PERCENT` % of the amount converted at it (rule 3 of
-/// decision 53). False for an unknown currency or an invalid rate.
-#[uniffi::export]
-pub fn receipt_main_amount_plausible(
-    amount_minor: i64,
-    currency_code: String,
-    main_minor: i64,
-    main_code: String,
-    rate: String,
-) -> bool {
-    let (Some(currency), Some(main)) = (store::currency::lookup(&currency_code), store::currency::lookup(&main_code))
-    else {
-        return false;
-    };
-    let (Ok(amount), Ok(main_minor)) = (u64::try_from(amount_minor), u64::try_from(main_minor)) else { return false };
-    store::expression::within_percent(
-        amount,
-        currency.exponent,
-        main_minor,
-        main.exponent,
-        &rate,
-        receipt::currency::PAIR_RATE_TOLERANCE_PERCENT,
-    )
 }
 
 /// The dollars a bare "$" may be, in the order the review's menu lists them.
@@ -766,6 +771,30 @@ pub(crate) fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
 
 #[uniffi::export]
 impl Store {
+    /// The rows of a photo or screenshot of expenses in the main currency, with a bare "$" read
+    /// as the most used dollar and each pair decided by the stored rate of its day (decision 53):
+    /// a first reading finds the pairs, a second one uses their rates.
+    pub fn read_receipt(&self, page: OcrPageInput, zone_id: String) -> Result<ReceiptParseOut, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let today = zone
+            .local_date(&now().to_rfc3339())
+            .ok_or_else(|| FfiError::invalid(ErrorCode::ZoneUnknown { zone_id: zone_id.clone() }))?;
+        let conn = self.conn()?;
+        let main = store::write::currency::main_currency(&conn)?.code;
+        let dollar = store::read::currency::most_used_dollar(&conn)?;
+        let page: OcrPage = page.into();
+        let (first, currency) = parse_with(&page, today, main, &dollar, Vec::new())?;
+        if first.rate_needs.is_empty() {
+            return Ok(into_out(first, currency));
+        }
+        let rates = day_rates_for(&conn, &first.rate_needs, main)?;
+        if rates.is_empty() {
+            return Ok(into_out(first, currency));
+        }
+        let (second, currency) = parse_with(&page, today, main, &dollar, rates)?;
+        Ok(into_out(second, currency))
+    }
+
     /// The one tag-suggestion core (decision 48) for every entry path: for each query, at most
     /// `limit` tags (never cutting a payee's set), best first, each with its reason; `store_name` is the receipt's "note for
     /// every row". `payee_mode` says what a payee's history suggests (decision 50). The index is
@@ -999,29 +1028,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unmarked_main_side_crosses_as_a_candidate_checked_against_the_days_rate() {
-        let page = OcrPageInput {
-            width: 800,
-            height: 300,
-            lines: vec![
-                line("Dec 27, 2026", 0, 40.0),
-                line("Lunch", 1, 40.0),
-                line("PHP 250.00", 1, 580.0),
-                line("NETFLIX.COM USD 15.49", 2, 40.0),
-                line("899.00", 2, 652.0),
-            ],
-        };
-        let parsed = parse_on(page, NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), "PHP", "USD").unwrap();
-        let netflix = parsed.rows.iter().find(|row| row.currency_code == "USD").unwrap();
-        assert_eq!((netflix.amount_minor, netflix.main_amount_minor), (1_549, Some(89_900)));
-        assert!(netflix.main_amount_candidate);
-        assert_eq!(netflix.exact_rate.as_deref(), Some("58.0374"));
-        assert!(receipt_main_amount_plausible(1_549, "USD".into(), 89_900, "PHP".into(), "58.15".into()));
-        assert!(!receipt_main_amount_plausible(1_200, "EUR".into(), 1_320, "PHP".into(), "63.10".into()));
-        assert!(!receipt_main_amount_plausible(1_549, "XYZ".into(), 89_900, "PHP".into(), "58.15".into()));
-    }
-
-    #[test]
     fn a_scanned_row_crosses_with_its_currency_and_the_exact_rate_of_its_printed_main_amount() {
         let page = OcrPageInput {
             width: 800,
@@ -1046,8 +1052,8 @@ mod tests {
         assert_eq!(netflix.main_amount_minor, Some(89_900));
         assert_eq!(netflix.exact_rate.as_deref(), Some("58.0374"));
         let burger = &parsed.rows[1];
-        assert_eq!((burger.currency_code.as_str(), burger.currency_source), ("SGD", ReceiptCurrencySourceOut::Dollar));
-        assert!(burger.currency_unsure);
+        assert_eq!((burger.currency_code.as_str(), burger.currency_source), ("USD", ReceiptCurrencySourceOut::Rows));
+        assert!(!burger.currency_unsure, "a bare $ beside a USD row is that dollar");
         assert!(!netflix.currency_unsure);
         assert_eq!(burger.exact_rate, None);
         assert!(parsed.lines.iter().any(|line| line.reason == ReceiptLineReasonOut::Converted));
