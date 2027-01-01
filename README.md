@@ -220,7 +220,8 @@ configured server says so ("Sync isn't available in this build").
 - **Import CSV…** adds rows, all or nothing. It reads comma, semicolon and tab files (the separator
   is found in the header line). It needs `amount_minor`, `spent_at` and `tags` columns in any order;
   `notes`, `currency_code`, `currency_exponent` and the rate columns are optional (`main_amount`, a
-  main amount written as 1234.50, is read like `main_amount_minor`).
+  main amount written as 1234.50, is read like `main_amount_minor`). A negative main-currency row
+  from an old backup (`-5`) imports back negative.
   A row in a currency other than the main one is imported with its exported rate when it carries
   the rate columns, and only if that rate gives the same main amount; without a rate it is refused
   with a `line N:` error. Rows exported under a different main currency are refused (change the

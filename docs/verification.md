@@ -612,7 +612,8 @@ InstaPay). Names are made up.
   **Main currency only** writes `main_amount` as 1234.50; with **Amounts as 1234.50** off it writes
   `main_amount_minor` in minor units.
 - [ ] Export **Re-importable** with Semicolon and with Tab, delete the rows and **Import CSV…** each
-  file: every row comes back. The same for **Spreadsheet** with main-currency rows.
+  file: every row comes back. With **Main currency only** chosen, **Columns** shows
+  `header: main_amount` for Main amount; with **Amounts as 1234.50** off, `main_amount_minor`. The same for **Spreadsheet** with main-currency rows.
 - [ ] With TalkBack in the tag field or "Filter by tags": a ✓ chip or row reads "Only these", a ✕
   one "Hidden", an unpicked row "Not selected".
 - [ ] **Save as preset** → name "Taxes" → "Preset “Taxes” saved"; a **Taxes** chip appears and

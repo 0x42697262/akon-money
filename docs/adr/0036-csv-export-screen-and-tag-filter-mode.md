@@ -61,9 +61,16 @@ third state only where it filters.
   (`#[serde(default)]`, off by default, so old configurations and their output do not change)
   writes `main_amount_minor` divided by the main currency's exponent under the default header
   `main_amount`. Import reads a `main_amount` column as a decimal in the row's main currency (a
-  decimal under `main_amount_minor` is still refused). "Amounts as 1234.50" sets both flags.
-- **Import reads every separator** (round 2): the separator is whichever of comma, semicolon and tab
-  appears most often outside quotes in the header line (comma on a tie), so a Re-importable or
+  decimal under `main_amount_minor` is still refused). "Amounts as 1234.50" sets both flags. The
+  Columns sheet shows the default header the core writes for each column's flags
+  (`default_csv_headers`), so a divided main amount reads `main_amount` (round 3).
+- **Negative rows import back** (round 3): a main-currency row with a minus sign on its amount (a
+  row kept negative by a restore of an old backup, which CSV export writes as `-5` or `-0.05`)
+  imports with both amounts negative; its main amount must carry the same sign. A negative
+  foreign row is refused, and a zero amount is still refused as before.
+- **Import reads every separator** (round 2): a separator whose split of the header line finds
+  `amount_minor` wins; among those (or all, when none does) the one seen most often outside quotes,
+  comma then semicolon then tab on a tie (round 3), so a Re-importable or
   Spreadsheet file in any separator imports again; Main currency only has no `amount_minor` and is
   not importable.
 - **Saved presets** live in a new `app_state` key, `akon-money:csv-presets:v1`: a JSON array of

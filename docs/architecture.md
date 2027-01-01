@@ -236,7 +236,7 @@ rate lookup.
    `main_amount_minor` (integer minor units, or with `main_amount_divided` the main amount divided by the main currency's exponent under the default header `main_amount`, which import reads as a decimal) with `main_currency_code`; a main-currency row
    writes `1,same,,<amount>,<main>`.
 3. Import: `importCsv(uri)` reads the document bytes → `store.importCsvSummary(bytes)` → FFI requires UTF-8 →
-   `write::csv_import::expenses_from_csv` (all parsing in Rust; the separator is the comma, semicolon or tab seen most often outside quotes in the header line, comma on a tie): required `amount_minor`, `spent_at`, `tags`
+   `write::csv_import::expenses_from_csv` (all parsing in Rust; the separator is one whose split of the header line finds `amount_minor`, then the one seen most often outside quotes, comma then semicolon then tab on a tie; a minus sign on a main-currency row's amount imports it negative, as a restore keeps it): required `amount_minor`, `spent_at`, `tags`
    (any order); optional `notes`, `currency_code`, `currency_exponent` and the five rate columns; other
    columns are ignored. Each refusal below is a `Csv*` `ErrorCode` carrying its line and values; the
    quoted texts are its debug detail. A `currency_code` must be a known code (else `line N: unknown currency`), and a
