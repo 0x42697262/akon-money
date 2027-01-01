@@ -1,20 +1,26 @@
 //! CSV export of rendered expenses (RFC 4180 quoting), with caller-configured
 //! columns.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Datelike, NaiveDate};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::constants::{
-    CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE, CSV_HEADER_CURRENCY_EXPONENT,
-    CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT_MINOR, CSV_HEADER_MAIN_CURRENCY_CODE,
-    CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT, CSV_HEADER_TAGS,
-    CSV_MINUS_SIGN, SLASH_DATE_FORMAT, UTF8_BOM,
+    CSV_COMMA, CSV_HEADER_AMOUNT_DISPLAY, CSV_HEADER_AMOUNT_MINOR, CSV_HEADER_CURRENCY_CODE,
+    CSV_HEADER_CURRENCY_EXPONENT, CSV_HEADER_EXCHANGE_RATE, CSV_HEADER_ID, CSV_HEADER_MAIN_AMOUNT_MINOR,
+    CSV_HEADER_MAIN_CURRENCY_CODE, CSV_HEADER_NOTES, CSV_HEADER_RATE_DATE, CSV_HEADER_RATE_SOURCE, CSV_HEADER_SPENT_AT,
+    CSV_HEADER_TAGS, CSV_MINUS_SIGN, CSV_PREVIEW_ROWS, CSV_SEMICOLON, CSV_TAB, SLASH_DATE_FORMAT, UTF8_BOM,
 };
 use crate::error::{ErrorCode, StoreError};
-use crate::models::{CsvColumnConfig, CsvColumnKey, ExpenseRecord};
+use crate::models::{CsvColumnConfig, CsvColumnKey, CsvExportFilter, CsvExportSummary, CsvSeparator, ExpenseRecord};
 use crate::read;
+use crate::spent_at::needs_date;
 use crate::write::expenses::has_four_digit_year;
+
+const LINE_END: &str = "\r\n";
+const PREVIEW_LINE_BREAK: &str = "\n";
 
 impl CsvColumnKey {
     pub(crate) fn default_header(self) -> &'static str {
@@ -92,15 +98,153 @@ pub fn default_columns() -> Vec<CsvColumnConfig> {
 /// Export every expense as UTF-8-BOM-prefixed CSV bytes, ready to write to a
 /// file (the BOM keeps Excel happy with the ₱ symbol).
 pub fn csv_bytes(conn: &Connection, columns: &[CsvColumnConfig], zone: &DeviceZone) -> Result<Vec<u8>, StoreError> {
-    let rows = read::expenses::all(conn)?;
-    let csv = expenses_to_csv_with_columns(&rows, columns, zone)?;
-    let mut bytes = Vec::with_capacity(UTF8_BOM.len().saturating_add(csv.len()));
-    bytes.extend_from_slice(UTF8_BOM);
-    bytes.extend_from_slice(csv.as_bytes());
+    let bytes = filtered_csv_bytes(conn, columns, &CsvExportFilter::default(), CsvSeparator::Comma, zone)?;
     if bytes.len() == UTF8_BOM.len() {
         Err(StoreError::Validation(ErrorCode::CsvExportEmpty))
     } else {
         Ok(bytes)
+    }
+}
+
+/// Export the expenses the filter keeps, with the given separator, as UTF-8-BOM-prefixed bytes.
+pub fn filtered_csv_bytes(
+    conn: &Connection,
+    columns: &[CsvColumnConfig],
+    filter: &CsvExportFilter,
+    separator: CsvSeparator,
+    zone: &DeviceZone,
+) -> Result<Vec<u8>, StoreError> {
+    let rows = read::expenses::all(conn)?;
+    let kept: Vec<ExpenseRecord> = rows.into_iter().filter(|row| keeps(row, filter, zone)).collect();
+    let csv = expenses_to_csv_separated(&kept, columns, separator, zone)?;
+    Ok(with_bom(&csv))
+}
+
+/// The preview, row count, size and currencies in use of the export the filter describes.
+pub fn summary(
+    conn: &Connection,
+    columns: &[CsvColumnConfig],
+    filter: &CsvExportFilter,
+    separator: CsvSeparator,
+    zone: &DeviceZone,
+) -> Result<CsvExportSummary, StoreError> {
+    summary_of(&read::expenses::all(conn)?, columns, filter, separator, zone)
+}
+
+/// [`summary`] over rows already read (every expense, newest first).
+pub fn summary_of(
+    all: &[ExpenseRecord],
+    columns: &[CsvColumnConfig],
+    filter: &CsvExportFilter,
+    separator: CsvSeparator,
+    zone: &DeviceZone,
+) -> Result<CsvExportSummary, StoreError> {
+    let kept: Vec<&ExpenseRecord> = all.iter().filter(|row| keeps(row, filter, zone)).collect();
+    let header = header_line(columns, separator)?;
+    let lines: Vec<String> = kept.iter().map(|row| row_line(row, columns, separator, zone)).collect();
+    let preview = std::iter::once(header.clone())
+        .chain(lines.iter().take(CSV_PREVIEW_ROWS).cloned())
+        .collect::<Vec<_>>()
+        .join(PREVIEW_LINE_BREAK);
+    let body: usize = lines.iter().map(|line| line.len().saturating_add(LINE_END.len())).sum();
+    let size = UTF8_BOM.len().saturating_add(header.len()).saturating_add(LINE_END.len()).saturating_add(body);
+    Ok(CsvExportSummary {
+        preview,
+        row_count: kept.len() as u64,
+        size_bytes: size as u64,
+        currencies: currencies_in_use(all),
+    })
+}
+
+/// Whether the filter keeps an expense: its device-zone date within the bounds (a row that needs
+/// a date has none, so any bound leaves it out), any of the included tags, none of the excluded
+/// tags, and the chosen currency.
+pub fn keeps(expense: &ExpenseRecord, filter: &CsvExportFilter, zone: &DeviceZone) -> bool {
+    let has = |ids: &[i64]| expense.tags.iter().any(|tag| ids.contains(&tag.id));
+    let in_range = if filter.from.is_none() && filter.to.is_none() {
+        true
+    } else if needs_date(&expense.spent_at, zone) {
+        false
+    } else {
+        zone.local_date(&expense.spent_at)
+            .is_some_and(|date| filter.from.is_none_or(|from| date >= from) && filter.to.is_none_or(|to| date <= to))
+    };
+    in_range
+        && (filter.include_tag_ids.is_empty() || has(&filter.include_tag_ids))
+        && !has(&filter.exclude_tag_ids)
+        && filter.currency_code.as_deref().is_none_or(|code| code == expense.currency_code)
+}
+
+/// [`expenses_to_csv_with_columns`] with a chosen separator; a field holding it is quoted.
+pub fn expenses_to_csv_separated(
+    rows: &[ExpenseRecord],
+    columns: &[CsvColumnConfig],
+    separator: CsvSeparator,
+    zone: &DeviceZone,
+) -> Result<String, StoreError> {
+    let mut out = header_line(columns, separator)?;
+    out.push_str(LINE_END);
+    for expense in rows {
+        out.push_str(&row_line(expense, columns, separator, zone));
+        out.push_str(LINE_END);
+    }
+    Ok(out)
+}
+
+fn header_line(columns: &[CsvColumnConfig], separator: CsvSeparator) -> Result<String, StoreError> {
+    if columns.is_empty() {
+        return Err(StoreError::Validation(ErrorCode::CsvColumnsRequired));
+    }
+    let delimiter = separator.delimiter();
+    Ok(columns
+        .iter()
+        .map(|column| {
+            let header = column.header.trim();
+            escape_field_with(if header.is_empty() { column.key.default_header() } else { header }, delimiter)
+        })
+        .collect::<Vec<_>>()
+        .join(&delimiter.to_string()))
+}
+
+fn row_line(
+    expense: &ExpenseRecord,
+    columns: &[CsvColumnConfig],
+    separator: CsvSeparator,
+    zone: &DeviceZone,
+) -> String {
+    let delimiter = separator.delimiter();
+    columns
+        .iter()
+        .map(|column| escape_field_with(&column.key.value(expense, column, zone), delimiter))
+        .collect::<Vec<_>>()
+        .join(&delimiter.to_string())
+}
+
+fn with_bom(csv: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(UTF8_BOM.len().saturating_add(csv.len()));
+    bytes.extend_from_slice(UTF8_BOM);
+    bytes.extend_from_slice(csv.as_bytes());
+    bytes
+}
+
+fn currencies_in_use(rows: &[ExpenseRecord]) -> Vec<String> {
+    let mut counts: HashMap<&str, u64> = HashMap::new();
+    for row in rows {
+        let count = counts.entry(row.currency_code.as_str()).or_default();
+        *count = count.saturating_add(1);
+    }
+    let mut codes: Vec<(&str, u64)> = counts.into_iter().collect();
+    codes.sort_by(|left, right| right.1.cmp(&left.1).then_with(|| left.0.cmp(right.0)));
+    codes.into_iter().map(|(code, _)| code.to_string()).collect()
+}
+
+impl CsvSeparator {
+    fn delimiter(self) -> char {
+        match self {
+            Self::Comma => CSV_COMMA,
+            Self::Semicolon => CSV_SEMICOLON,
+            Self::Tab => CSV_TAB,
+        }
     }
 }
 
@@ -110,38 +254,17 @@ pub fn expenses_to_csv_with_columns(
     columns: &[CsvColumnConfig],
     zone: &DeviceZone,
 ) -> Result<String, StoreError> {
-    if columns.is_empty() {
-        return Err(StoreError::Validation(ErrorCode::CsvColumnsRequired));
-    }
-
-    let mut out = String::new();
-    out.push_str(
-        &columns
-            .iter()
-            .map(|column| {
-                let header = column.header.trim();
-                escape_field(if header.is_empty() { column.key.default_header() } else { header })
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-    );
-    out.push_str("\r\n");
-    for expense in rows {
-        let line = columns
-            .iter()
-            .map(|column| escape_field(&column.key.value(expense, column, zone)))
-            .collect::<Vec<_>>()
-            .join(",");
-        out.push_str(&line);
-        out.push_str("\r\n");
-    }
-    Ok(out)
+    expenses_to_csv_separated(rows, columns, CsvSeparator::Comma, zone)
 }
 
 /// Quote a field if it contains a comma, quote, CR, or LF; internal quotes are
 /// doubled (`"` → `""`), per RFC 4180.
 pub fn escape_field(field: &str) -> String {
-    if field.contains(['"', ',', '\n', '\r']) {
+    escape_field_with(field, CSV_COMMA)
+}
+
+fn escape_field_with(field: &str, delimiter: char) -> String {
+    if field.contains(['"', delimiter, '\n', '\r']) {
         format!("\"{}\"", field.replace('"', "\"\""))
     } else {
         field.to_string()
@@ -497,5 +620,177 @@ mod tests {
                 "5,someday,someday",
             ]
         );
+    }
+
+    fn tagged(id: i64, spent_at: &str, currency: &str, tag_ids: &[i64]) -> ExpenseRecord {
+        let tags = tag_ids
+            .iter()
+            .map(|tag| Tag {
+                id: *tag,
+                name: format!("Tag {tag}"),
+                color: "#FF9500".into(),
+                category: "Food".into(),
+                is_transfer: false,
+            })
+            .collect();
+        ExpenseRecord { id, spent_at: spent_at.into(), currency_code: currency.into(), ..rec(100, "", tags) }
+    }
+
+    fn kept(rows: &[ExpenseRecord], filter: &CsvExportFilter, zone: &DeviceZone) -> Vec<i64> {
+        rows.iter().filter(|row| keeps(row, filter, zone)).map(|row| row.id).collect()
+    }
+
+    fn day(text: &str) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()
+    }
+
+    #[test]
+    fn the_default_filter_keeps_every_row_even_one_that_needs_a_date() {
+        let rows = [tagged(1, "2026-11-01T10:00:00+08:00", "PHP", &[]), tagged(2, "someday", "USD", &[4])];
+
+        assert_eq!(kept(&rows, &CsvExportFilter::default(), &manila()), vec![1, 2]);
+    }
+
+    #[test]
+    fn included_tags_keep_rows_with_any_of_them_and_excluded_tags_drop_rows_with_any_of_them() {
+        let rows = [
+            tagged(1, "2026-11-01", "PHP", &[1]),
+            tagged(2, "2026-11-01", "PHP", &[2]),
+            tagged(3, "2026-11-01", "PHP", &[1, 3]),
+            tagged(4, "2026-11-01", "PHP", &[]),
+            tagged(5, "2026-11-01", "PHP", &[3]),
+        ];
+        let include = CsvExportFilter { include_tag_ids: vec![1, 2], ..CsvExportFilter::default() };
+        let exclude = CsvExportFilter { exclude_tag_ids: vec![3], ..CsvExportFilter::default() };
+        let both =
+            CsvExportFilter { include_tag_ids: vec![1, 2], exclude_tag_ids: vec![3], ..CsvExportFilter::default() };
+
+        assert_eq!(kept(&rows, &include, &manila()), vec![1, 2, 3]);
+        assert_eq!(kept(&rows, &exclude, &manila()), vec![1, 2, 4]);
+        assert_eq!(kept(&rows, &both, &manila()), vec![1, 2]);
+    }
+
+    #[test]
+    fn date_bounds_are_inclusive_device_zone_dates_and_leave_out_rows_that_need_a_date() {
+        let rows = [
+            tagged(1, "2026-11-13T23:00:00Z", "PHP", &[]),
+            tagged(2, "2026-11-01", "PHP", &[]),
+            tagged(3, "2026-10-31T23:30:00+08:00", "PHP", &[]),
+            tagged(4, "2026-11-30T23:59:00+08:00", "PHP", &[]),
+            tagged(5, "someday", "PHP", &[]),
+            tagged(6, "+12026-11-08", "PHP", &[]),
+        ];
+        let november = CsvExportFilter { from: day("2026-11-01"), to: day("2026-11-30"), ..CsvExportFilter::default() };
+        let from_the_14th = CsvExportFilter { from: day("2026-11-14"), ..CsvExportFilter::default() };
+        let new_york = DeviceZone::parse("America/New_York").unwrap();
+
+        assert_eq!(kept(&rows, &november, &manila()), vec![1, 2, 4]);
+        assert_eq!(kept(&rows, &from_the_14th, &manila()), vec![1, 4]);
+        assert_eq!(kept(&rows, &from_the_14th, &new_york), vec![4]);
+    }
+
+    #[test]
+    fn the_currency_filter_keeps_rows_in_that_currency_only() {
+        let rows = [
+            tagged(1, "2026-11-01", "PHP", &[]),
+            tagged(2, "2026-11-01", "USD", &[]),
+            tagged(3, "2026-11-02", "USD", &[]),
+        ];
+        let dollars = CsvExportFilter { currency_code: Some("USD".into()), ..CsvExportFilter::default() };
+
+        assert_eq!(kept(&rows, &dollars, &manila()), vec![2, 3]);
+    }
+
+    #[test]
+    fn a_semicolon_or_tab_separator_joins_fields_and_quotes_only_fields_holding_it() {
+        let row = rec(123456, "a;b\tc", vec![]);
+        let columns = [col(CsvColumnKey::AmountDisplay, "amount"), col(CsvColumnKey::Notes, "note; memo")];
+
+        let semicolon =
+            expenses_to_csv_separated(std::slice::from_ref(&row), &columns, CsvSeparator::Semicolon, &manila())
+                .unwrap();
+        let tab =
+            expenses_to_csv_separated(std::slice::from_ref(&row), &columns, CsvSeparator::Tab, &manila()).unwrap();
+
+        assert_eq!(semicolon, "amount;\"note; memo\"\r\n₱1,234.56;\"a;b\tc\"\r\n");
+        assert_eq!(tab, "amount\tnote; memo\r\n₱1,234.56\t\"a;b\tc\"\r\n");
+    }
+
+    #[test]
+    fn the_comma_separator_renders_exactly_like_the_unfiltered_export() {
+        let rows = [rec(123456, "he said \"great\"", two_tags()), rec(5, "a;b", vec![])];
+
+        assert_eq!(
+            expenses_to_csv_separated(&rows, &default_columns(), CsvSeparator::Comma, &manila()).unwrap(),
+            expenses_to_csv_with_columns(&rows, &default_columns(), &manila()).unwrap()
+        );
+    }
+
+    #[test]
+    fn the_summary_previews_the_header_and_first_three_kept_rows_and_counts_the_whole_file() {
+        let rows: Vec<ExpenseRecord> = (1..=6)
+            .map(|id| ExpenseRecord {
+                notes: format!("row {id}"),
+                ..tagged(id, "2026-11-01", if id == 2 { "USD" } else { "PHP" }, &[])
+            })
+            .collect();
+        let columns = [col(CsvColumnKey::Id, "id"), col(CsvColumnKey::Notes, "note")];
+        let pesos = CsvExportFilter { currency_code: Some("PHP".into()), ..CsvExportFilter::default() };
+
+        let summary = summary_of(&rows, &columns, &pesos, CsvSeparator::Semicolon, &manila()).unwrap();
+
+        assert_eq!(summary.preview, "id;note\n1;row 1\n3;row 3\n4;row 4");
+        assert_eq!(summary.row_count, 5);
+        let file = "id;note\r\n1;row 1\r\n3;row 3\r\n4;row 4\r\n5;row 5\r\n6;row 6\r\n";
+        assert_eq!(summary.size_bytes, (UTF8_BOM.len() + file.len()) as u64);
+        assert_eq!(summary.currencies, vec!["PHP".to_string(), "USD".to_string()]);
+    }
+
+    #[test]
+    fn the_currencies_in_use_come_from_every_row_most_used_first_then_by_code() {
+        let rows = [
+            tagged(1, "2026-11-01", "USD", &[]),
+            tagged(2, "2026-11-01", "JPY", &[]),
+            tagged(3, "2026-11-01", "USD", &[]),
+            tagged(4, "2026-11-01", "EUR", &[]),
+        ];
+        let yen = CsvExportFilter { currency_code: Some("JPY".into()), ..CsvExportFilter::default() };
+
+        let summary = summary_of(&rows, &[col(CsvColumnKey::Id, "id")], &yen, CsvSeparator::Comma, &manila()).unwrap();
+
+        assert_eq!(summary.currencies, vec!["USD".to_string(), "EUR".to_string(), "JPY".to_string()]);
+        assert_eq!(summary.row_count, 1);
+    }
+
+    #[test]
+    fn a_summary_without_columns_is_refused_like_the_export() {
+        let err = summary_of(&[], &[], &CsvExportFilter::default(), CsvSeparator::Comma, &manila()).unwrap_err();
+
+        assert_eq!(err.to_string(), "select at least one CSV column");
+    }
+
+    #[test]
+    fn filtered_bytes_keep_only_the_rows_the_filter_keeps() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::db::migrate(&conn, fixed_now()).unwrap();
+        for (spent_at, code) in [("2026-11-01", "PHP"), ("2026-11-02", "USD"), ("2026-10-31", "PHP")] {
+            conn.execute(
+                "INSERT INTO expenses (amount_minor, currency_code, notes, spent_at, created_at, updated_at, main_amount_minor)
+                 VALUES (100, ?2, '', ?1, '2026-07-07', '2026-07-07', 100)",
+                [spent_at, code],
+            )
+            .unwrap();
+        }
+        let filter = CsvExportFilter {
+            from: day("2026-11-01"),
+            currency_code: Some("PHP".into()),
+            ..CsvExportFilter::default()
+        };
+
+        let bytes =
+            filtered_csv_bytes(&conn, &[col(CsvColumnKey::SpentAt, "date")], &filter, CsvSeparator::Tab, &manila())
+                .unwrap();
+
+        assert_eq!(bytes, b"\xEF\xBB\xBFdate\r\n2026-11-01\r\n".to_vec());
     }
 }

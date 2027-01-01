@@ -58,5 +58,13 @@ pub const DISPLAY_MINUS_SIGN: char = '\u{2212}';
 /// Sign before a negative plain number in CSV export.
 pub const CSV_MINUS_SIGN: char = '-';
 
+/// The CSV export separators.
+pub const CSV_COMMA: char = ',';
+pub const CSV_SEMICOLON: char = ';';
+pub const CSV_TAB: char = '\t';
+
+/// How many expense rows the CSV export preview shows under the header.
+pub const CSV_PREVIEW_ROWS: usize = 3;
+
 /// Digits per thousands group in rendered amounts.
 pub const THOUSANDS_GROUP_SIZE: usize = 3;

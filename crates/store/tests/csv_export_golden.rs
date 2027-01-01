@@ -1,8 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+use chrono::NaiveDate;
 use chrono::{DateTime, Utc};
 use rusqlite::Connection;
-use store::models::{CsvColumnConfig, CsvColumnKey};
+use store::models::{CsvColumnConfig, CsvColumnKey, CsvExportFilter, CsvSeparator};
 use zone::DeviceZone;
 
 const FIXED_NOW: &str = "2026-11-14T03:04:05+00:00";
@@ -64,4 +65,55 @@ fn the_export_with_every_column_flag_keeps_its_bytes() {
     let bytes = store::read::csv_export::csv_bytes(&conn, &every_flag(), &zone).unwrap();
 
     check_golden("csv-export-flags.csv", &bytes);
+}
+
+#[test]
+fn the_default_filter_with_commas_writes_the_golden_bytes() {
+    let conn = synthetic("filtered");
+    let zone = DeviceZone::parse("Asia/Manila").unwrap();
+    let none = CsvExportFilter::default();
+
+    let default_bytes = store::read::csv_export::filtered_csv_bytes(
+        &conn,
+        &store::read::csv_export::default_columns(),
+        &none,
+        CsvSeparator::Comma,
+        &zone,
+    )
+    .unwrap();
+    let flag_bytes =
+        store::read::csv_export::filtered_csv_bytes(&conn, &every_flag(), &none, CsvSeparator::Comma, &zone).unwrap();
+
+    check_golden("csv-export-default.csv", &default_bytes);
+    check_golden("csv-export-flags.csv", &flag_bytes);
+}
+
+#[test]
+fn the_summary_counts_and_sizes_exactly_the_file_it_describes() {
+    let conn = synthetic("summary");
+    let zone = DeviceZone::parse("Asia/Manila").unwrap();
+    let filters = [
+        CsvExportFilter::default(),
+        CsvExportFilter {
+            from: NaiveDate::from_ymd_opt(2026, 1, 1),
+            to: NaiveDate::from_ymd_opt(2026, 1, 31),
+            ..CsvExportFilter::default()
+        },
+        CsvExportFilter { include_tag_ids: vec![0, 102], exclude_tag_ids: vec![3], ..CsvExportFilter::default() },
+    ];
+
+    for filter in filters {
+        for separator in [CsvSeparator::Comma, CsvSeparator::Semicolon, CsvSeparator::Tab] {
+            let columns = every_flag();
+            let bytes =
+                store::read::csv_export::filtered_csv_bytes(&conn, &columns, &filter, separator, &zone).unwrap();
+            let summary = store::read::csv_export::summary(&conn, &columns, &filter, separator, &zone).unwrap();
+            let text = String::from_utf8(bytes.clone()).unwrap();
+
+            assert_eq!(summary.size_bytes, bytes.len() as u64);
+            assert_eq!(summary.row_count, text.matches("\r\n").count() as u64 - 1);
+            assert!(text.trim_start_matches('\u{feff}').replace("\r\n", "\n").starts_with(&summary.preview));
+            assert!(summary.row_count > 0, "{filter:?}");
+        }
+    }
 }
