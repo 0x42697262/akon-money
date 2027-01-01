@@ -205,6 +205,7 @@ abstract class DraftViewModel(
     }
 
     private val manualRateText = MutableStateFlow<Pair<EditorDialog, String>?>(null)
+    private var typedRate: ExchangeRate? = null
 
     val ratePreview: StateFlow<String?> =
         combine(dialog, manualRateText, ::Pair)
@@ -239,6 +240,7 @@ abstract class DraftViewModel(
         viewModelScope.launch {
             try {
                 val rate = currencyRepository.setManualRate(pending.currency.code, pending.date, value)
+                typedRate = rate
                 draft.update { it?.copy(manualRate = rate) }
                 dialog.value = null
                 if (saveAfterRate) {
@@ -252,6 +254,8 @@ abstract class DraftViewModel(
     }
 
     abstract fun save()
+
+    protected fun rateTyped(value: Draft): Boolean = typedRate != null && value.manualRate == typedRate
 
     protected suspend fun rateForSave(value: Draft, main: Currency, amountMinor: Long?): RateDecision {
         val manual = value.manualRate

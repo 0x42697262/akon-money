@@ -24,6 +24,7 @@ data class DraftResult(
     val amountMinor: Long,
     val rate: ExchangeRate? = null,
     val deleted: Boolean = false,
+    val rateTyped: Boolean = false,
 )
 
 interface DraftResults {
