@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.scan.review
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ScanLineReason
@@ -15,6 +16,14 @@ import com.wineff.akonmoney.ui.core.navigation.Route
 import java.time.LocalDate
 
 enum class ReviewLoad { Loading, Content, Gone, Closed }
+
+@Stable
+class NewTagActions(
+    val onName: (String) -> Unit = {},
+    val onCategory: (String) -> Unit = {},
+    val onCreate: () -> Unit = {},
+    val onCancel: () -> Unit = {},
+)
 
 @Immutable
 data class DuplicateUi(val expense: Expense, val choice: DuplicateChoice)

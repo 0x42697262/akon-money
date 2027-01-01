@@ -10,9 +10,10 @@ import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanParse
 import com.wineff.akonmoney.domain.model.ScanPreview
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanNotifications
@@ -43,8 +44,8 @@ class FakeScanRepository : ScanRepository {
 
     override fun sharedNoteMaxChars(): Int = SHARED_MAX
 
-    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> =
-        rowNotes.map { null }
+    override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> =
+        queries.map { emptyList() }
 
     override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> = emptyList()
 

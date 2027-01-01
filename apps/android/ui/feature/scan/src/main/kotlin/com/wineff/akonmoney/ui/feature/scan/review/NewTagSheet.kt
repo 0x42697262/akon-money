@@ -13,7 +13,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,14 +21,6 @@ import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.feature.scan.R
 import com.wineff.akonmoney.ui.core.R as CoreR
-
-@Stable
-class NewTagActions(
-    val onName: (String) -> Unit = {},
-    val onCategory: (String) -> Unit = {},
-    val onCreate: () -> Unit = {},
-    val onCancel: () -> Unit = {},
-)
 
 @Composable
 fun NewTagContent(sheet: ReviewDialog.NewTag, categories: List<String>, actions: NewTagActions) {
