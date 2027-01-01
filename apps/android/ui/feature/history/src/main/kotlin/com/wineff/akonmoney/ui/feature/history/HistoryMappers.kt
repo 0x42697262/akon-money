@@ -282,10 +282,3 @@ internal fun HistoryFilter.without(filter: ActiveFilter): HistoryFilter = when (
     is ActiveFilter.Sorted -> copy(sort = ExpenseSort.Newest)
     is ActiveFilter.Grouped -> copy(groupOverride = null)
 }
-
-internal fun quickTags(filter: HistoryFilter, mostUsed: List<Tag>, all: List<Tag>): List<Tag> {
-    val byId = all.associateBy { it.id }
-    val chosen = (filter.includeTagIds + filter.excludeTagIds).mapNotNull { byId[it] }
-    val extra = (mostUsed + all).filterNot { tag -> chosen.any { it.id == tag.id } }.distinctBy { it.id }
-    return chosen + extra.take((HistoryConstants.QUICK_TAGS - chosen.size).coerceAtLeast(0))
-}

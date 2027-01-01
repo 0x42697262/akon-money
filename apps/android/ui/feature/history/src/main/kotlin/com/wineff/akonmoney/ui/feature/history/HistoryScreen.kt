@@ -145,6 +145,17 @@ private fun rememberHistoryActions(viewModel: HistoryViewModel): HistoryActions 
             onOpenFilter = viewModel::openFilter,
             onDismissDialog = viewModel::dismissDialog,
             onCycleTag = viewModel::cycleTag,
+            onOpenFilterTags = viewModel::openFilterTags,
+            onRemoveFilterTag = viewModel::removeFilterTag,
+            filterTagPicker =
+            TagPickerActions(
+                onToggle = viewModel::cycleTag,
+                onRemove = viewModel::removeFilterTag,
+                onQuery = viewModel::filterTagsQuery,
+                onCategory = viewModel::filterTagsCategory,
+                onDone = viewModel::closeFilterTags,
+                onDismiss = viewModel::closeFilterTags,
+            ),
             onPeriod = viewModel::setPeriod,
             onCustomRange = viewModel::setCustomRange,
             onAmount = viewModel::setAmount,

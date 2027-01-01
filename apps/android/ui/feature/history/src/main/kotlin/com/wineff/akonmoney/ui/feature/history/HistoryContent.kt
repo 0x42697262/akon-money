@@ -83,6 +83,9 @@ class HistoryActions(
     val onOpenFilter: () -> Unit = {},
     val onDismissDialog: () -> Unit = {},
     val onCycleTag: (Long) -> Unit = {},
+    val onOpenFilterTags: () -> Unit = {},
+    val onRemoveFilterTag: (Long) -> Unit = {},
+    val filterTagPicker: TagPickerActions = TagPickerActions(),
     val onPeriod: (Period) -> Unit = {},
     val onCustomRange: (LocalDate, LocalDate) -> Unit = { _, _ -> },
     val onAmount: (Long?, Long?) -> Unit = { _, _ -> },
@@ -410,6 +413,7 @@ internal fun BulkTagPickerContent(dialog: HistoryDialog, picker: BulkTagPicker?,
 private fun HistoryDialogHost(state: HistoryState, actions: HistoryActions) {
     when (val dialog = state.dialog) {
         HistoryDialog.Filter -> FilterSheet(state, actions)
+        is HistoryDialog.FilterTags -> FilterTagPickerSheet(dialog, state, actions)
         HistoryDialog.AddTags, HistoryDialog.RemoveTags -> BulkTagPickerSheet(dialog, state.tagPicker, actions)
         null -> Unit
     }

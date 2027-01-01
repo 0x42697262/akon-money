@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.Serializable
 import java.time.Clock
@@ -98,7 +99,7 @@ class HistoryViewModel(
         expenses
             .expenses(ExpenseQuery(sort = ExpenseSort.HighestAmount, pageSize = 1))
             .map { page -> page.items.firstOrNull()?.mainAmountMinor ?: 0L }
-    private val tagData = combine(tags.tags(), tags.mostUsed(HistoryConstants.QUICK_TAGS), ::Pair)
+    private val tagData = tags.tags()
     private val data = combine(loaded, summaries, currency.mainCurrency(), filter, curves, ::Data)
     private val meta = combine(hasExpenses, maxAmount, tagData, preferences.preferences(), ::Meta)
     private val daySelection =
@@ -182,6 +183,24 @@ class HistoryViewModel(
     }
 
     fun cycleTag(tagId: Long) = updateFilter { it.cycleTag(tagId) }
+
+    fun openFilterTags() {
+        dialog.value = HistoryDialog.FilterTags()
+    }
+
+    fun closeFilterTags() {
+        dialog.value = HistoryDialog.Filter
+    }
+
+    fun filterTagsQuery(query: String) = editFilterTags { it.copy(query = query) }
+
+    fun filterTagsCategory(category: String?) = editFilterTags { it.copy(category = category) }
+
+    fun removeFilterTag(tagId: Long) = updateFilter { it.withoutTag(tagId) }
+
+    private fun editFilterTags(change: (HistoryDialog.FilterTags) -> HistoryDialog.FilterTags) {
+        dialog.update { open -> if (open is HistoryDialog.FilterTags) change(open) else open }
+    }
 
     fun setPeriod(period: Period) = updateFilter { it.withPeriod(period) }
 
@@ -376,7 +395,7 @@ class HistoryViewModel(
 
     private fun buildState(data: Data, meta: Meta, ui: Ui): HistoryState {
         val format = data.currency.format()
-        val (allTags, mostUsed) = meta.tags
+        val allTags = meta.tags
         val tagsById = allTags.associateBy { it.id }
         val day = ui.day
         val allGroups = tagGroups(allTags, meta.preferences.categories)
@@ -414,9 +433,9 @@ class HistoryViewModel(
             },
             options =
             FilterOptions(
-                quickTags = quickTags(data.filter, mostUsed, allTags),
                 groups = allGroups,
-                tagCount = allTags.size,
+                includeTags = data.filter.includeTagIds.mapNotNull(tagsById::get),
+                excludeTags = data.filter.excludeTagIds.mapNotNull(tagsById::get),
                 maxAmountMinor = meta.maxAmount,
                 currency = format,
             ),
@@ -522,7 +541,7 @@ class HistoryViewModel(
     private data class Meta(
         val hasExpenses: Boolean,
         val maxAmount: Long,
-        val tags: Pair<List<Tag>, List<Tag>>,
+        val tags: List<Tag>,
         val preferences: Preferences,
     )
 }

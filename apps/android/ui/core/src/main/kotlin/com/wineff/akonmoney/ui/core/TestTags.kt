@@ -119,8 +119,6 @@ object TestTags {
     const val HISTORY_SEARCH = "history_search"
     const val HISTORY_FILTER = "history_filter"
     const val HISTORY_FILTER_SHEET = "history_filter_sheet"
-    const val HISTORY_FILTER_TAG_PREFIX = "history_filter_tag_"
-    const val HISTORY_FILTER_ALL_TAGS = "history_filter_all_tags"
     const val HISTORY_SHOW_RESULTS = "history_show_results"
     const val HISTORY_CHIP_PREFIX = "history_chip_"
     const val HISTORY_CHIP_PERIOD_SUFFIX = "period"

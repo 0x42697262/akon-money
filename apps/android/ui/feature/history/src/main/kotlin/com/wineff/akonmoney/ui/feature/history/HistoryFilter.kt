@@ -72,6 +72,9 @@ data class HistoryFilter(
         TagFilterState.Exclude -> copy(excludeTagIds = ArrayList(excludeTagIds - tagId))
     }
 
+    fun withoutTag(tagId: Long): HistoryFilter =
+        copy(includeTagIds = ArrayList(includeTagIds - tagId), excludeTagIds = ArrayList(excludeTagIds - tagId))
+
     fun withPeriod(next: Period, from: LocalDate? = null, to: LocalDate? = null): HistoryFilter =
         copy(period = next, from = from, to = to, groupOverride = null, drillSteps = emptyList())
 

@@ -155,9 +155,9 @@ internal fun sampleState(
         months = monthCards(days, TODAY, PESO, curves = SAMPLE_CURVES),
         options =
         FilterOptions(
-            quickTags = SAMPLE_TAGS,
             groups = tagGroups(SAMPLE_TAGS, listOf("Food", "Banking", "Other")),
-            tagCount = 41,
+            includeTags = filter.includeTagIds.mapNotNull { id -> SAMPLE_TAGS.firstOrNull { it.id == id } },
+            excludeTags = filter.excludeTagIds.mapNotNull { id -> SAMPLE_TAGS.firstOrNull { it.id == id } },
             maxAmountMinor = 1_000_000,
             currency = PESO,
         ),
@@ -166,6 +166,13 @@ internal fun sampleState(
 }
 
 private val DAY_13 = LocalDate.of(2026, 11, 13)
+
+private val TAG_FILTER =
+    HistoryFilter(
+        period = Period.ThisMonth,
+        includeTagIds = listOf(FOOD.id, COFFEE.id),
+        excludeTagIds = listOf(SAVINGS.id),
+    )
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -187,6 +194,45 @@ class HistoryScreenshotTest {
         captureRoboImage("src/test/screenshots/s6-history-filter.png") {
             AkonTheme(themeMode = ThemeMode.Dark) {
                 Surface { FilterSheetContent(state = sampleState(filter), actions = HistoryActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun s6FilterSheetLight() {
+        captureRoboImage("src/test/screenshots/s6-history-filter-light.png") {
+            AkonTheme(themeMode = ThemeMode.Light) {
+                Surface { FilterSheetContent(state = sampleState(TAG_FILTER), actions = HistoryActions()) }
+            }
+        }
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun s6FilterSheetLargeText() {
+        captureRoboImage("src/test/screenshots/s6-history-filter-font-200.png") {
+            AkonTheme(themeMode = ThemeMode.Dark) {
+                Surface { FilterSheetContent(state = sampleState(TAG_FILTER), actions = HistoryActions()) }
+            }
+        }
+    }
+
+    @Test
+    fun s6FilterTagPicker() = captureFilterTags("s6-history-filter-tags", ThemeMode.Dark)
+
+    @Test
+    fun s6FilterTagPickerLight() = captureFilterTags("s6-history-filter-tags-light", ThemeMode.Light)
+
+    @Test
+    @Config(fontScale = 2f)
+    fun s6FilterTagPickerLargeText() = captureFilterTags("s6-history-filter-tags-font-200", ThemeMode.Dark)
+
+    private fun captureFilterTags(name: String, theme: ThemeMode) {
+        captureRoboImage("src/test/screenshots/$name.png") {
+            AkonTheme(themeMode = theme) {
+                Surface {
+                    FilterTagPickerContent(HistoryDialog.FilterTags(), sampleState(TAG_FILTER), HistoryActions())
+                }
             }
         }
     }
