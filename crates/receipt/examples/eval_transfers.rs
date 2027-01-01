@@ -62,6 +62,8 @@ struct Score {
     received_or_failed: usize,
     unchecked_rows: usize,
     accounted: usize,
+    /// Rows read in a currency other than the main one (every page here is in pesos).
+    foreign_rows: usize,
     payee_found: usize,
     payee_labeled: usize,
     payee_same: usize,
@@ -87,7 +89,7 @@ fn main() {
         .unwrap_or_else(|_| fail("AKON_RECEIPT_EVAL_TODAY is YYYY-MM-DD"));
     let text = std::fs::read_to_string(&labels_path).unwrap_or_else(|_| fail("cannot read the labels file"));
     let labels: Value = serde_json::from_str(&text).unwrap_or_else(|_| fail("the labels file is not JSON"));
-    let options = Options { today, exponent: 2, symbol: "₱".into() };
+    let options = Options { today, exponent: 2, symbol: "₱".into(), currency: "PHP".into(), dollar: "USD".into() };
     let entries = labels["labels"].as_array().unwrap_or_else(|| fail("the labels have no entries"));
     let mut score = Score::default();
     for entry in entries {
@@ -99,6 +101,7 @@ fn main() {
         let parsed = parse(&page, &options);
         score.shots += 1;
         score.accounted += usize::from(money_tokens(&page, 2).len() == parsed.rows.len() + parsed.lines.len());
+        score.foreign_rows += parsed.rows.iter().filter(|row| row.currency.code != options.currency).count();
         let checked: Vec<&receipt::parse::Row> = parsed.rows.iter().filter(|row| row.included).collect();
         score.unchecked_rows += parsed.rows.len() - checked.len();
         let spent = parsed.confirmation.is_some_and(|found| found.status == ConfirmationStatus::Spent);
@@ -169,6 +172,7 @@ fn main() {
     println!("| others with any checked row (receipt rules) | {}/{} |", score.others_any_checked, score.others);
     println!("| unchecked rows in all | {} |", score.unchecked_rows);
     println!("| every amount accounted for (decision 33) | {}/{shots} |", score.accounted);
+    println!("| rows read in another currency (decision 53) | {} |", score.foreign_rows);
     println!("| payee in the note (decision 39) | {}/{} |", score.payee_found, score.expenses);
     println!("| payee as labeled | {}/{} labeled with a recipient |", score.payee_same, score.payee_labeled);
     println!("| payee with an account number or a bank word | {} |", score.payee_unsafe);

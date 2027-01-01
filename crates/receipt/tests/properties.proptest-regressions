@@ -5,3 +5,4 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 9dc2a97e57bdf0d99a1b189852244bebbbb104aafd1f36872372ba2b8091df82 # shrinks to rows = [("Dec 28", "0,000,000,000,000,000.00 11,000,000,000,000,000.00"), ("SERVICE CHARGE 81,234,000,000,000,000.00", "")]
+cc 4b619dc68a018d843b5279df4b7b49c398d01a1e6b2541118eae0ef4d502e4a4 # shrinks to rows = [("Dec 28 Dec 28 $", "12/28/2026 TOTAL TOTAL 0,000,000,000,01"), ("", "₱ 12/28/2026")]

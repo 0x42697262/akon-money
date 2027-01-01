@@ -12,7 +12,13 @@ use receipt::parse::{money_tokens, LineReason};
 use receipt::{parse, OcrLine, OcrPage, Options, Point};
 
 fn options() -> Options {
-    Options { today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(), exponent: 2, symbol: "₱".into() }
+    Options {
+        today: NaiveDate::from_ymd_opt(2026, 12, 30).unwrap(),
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+    }
 }
 
 fn sorted(mut values: Vec<i64>) -> Vec<i64> {
@@ -42,8 +48,10 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
     prop_assert_eq!(tokens, placed);
     let fee = parsed.confirmation.and_then(|confirmation| confirmation.fee_minor).unwrap_or(0);
     for row in &parsed.rows {
-        let read_from_a_total = fee > 0 && row.amount_minor.checked_add(fee) == Some(row.printed_minor);
-        prop_assert!(row.amount_minor == row.printed_minor || read_from_a_total, "{:?}", row);
+        let exponent = receipt::currency::lookup(&row.currency.code).map(|currency| currency.exponent).unwrap();
+        let printed = receipt::money::rescale(row.printed_minor, exponent);
+        let read_from_a_total = fee > 0 && row.amount_minor.checked_add(fee) == printed;
+        prop_assert!(Some(row.amount_minor) == printed || read_from_a_total, "{:?}", row);
     }
     Ok(())
 }
@@ -78,6 +86,15 @@ fn piece() -> impl Strategy<Value = String> {
         Just("DEBIT".to_string()),
         Just("CREDIT".to_string()),
         Just("CR".to_string()),
+        Just("USD".to_string()),
+        Just("¥".to_string()),
+        Just("$".to_string()),
+        Just("円".to_string()),
+        Just("yen".to_string()),
+        Just("PHP".to_string()),
+        Just("Prices in SGD".to_string()),
+        Just("Fee".to_string()),
+        Just("Transfer amount".to_string()),
         Just("+".to_string()),
         Just("-".to_string()),
         Just("₱".to_string()),

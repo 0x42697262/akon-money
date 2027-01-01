@@ -25,6 +25,7 @@
 //! A page with one transaction's structure whose amounts do not fit ([`Reading::Unclear`]) is
 //! read by the receipt rules with every row unchecked: never the wrong money checked.
 
+use crate::currency::RowCurrency;
 use crate::dates;
 use crate::input::{CleanLine, OcrPage};
 use crate::note::{collapse, compose};
@@ -378,6 +379,48 @@ fn plan(fields: &[Field]) -> Option<Plan> {
     })
 }
 
+/// "Amount − fee = total to bank" (decision 53): the fee comes out of the labeled amount and
+/// another amount prints what reached the account. The transfer row is that net amount and the
+/// fee its own row, so the two add up to the amount, which becomes the total line. Tried only
+/// when [`plan`] finds no reading.
+fn plan_net(fields: &[Field]) -> Option<Plan> {
+    let live: Vec<&Field> = fields.iter().filter(|field| !field.status_bar).collect();
+    let gross = live
+        .iter()
+        .find(|field| field.class == Class::Amount && field.magnitude > 0)
+        .or_else(|| live.iter().find(|field| field.is_headline()))?;
+    let fee_field = live.iter().find(|field| field.charged_fee())?;
+    let net = gross.magnitude.checked_sub(fee_field.magnitude).filter(|net| *net > 0)?;
+    let net_field = live.iter().find(|field| {
+        field.token() != gross.token() && matches!(field.class, Class::Other | Class::Total) && field.magnitude == net
+    })?;
+    let mut uses = Vec::with_capacity(fields.len());
+    for field in fields {
+        let token = field.token();
+        let used = if field.status_bar {
+            Use::Line(LineReason::StatusBar)
+        } else if token == net_field.token() {
+            Use::Amount
+        } else if token == fee_field.token() {
+            Use::Fee
+        } else if token == gross.token() {
+            Use::Line(LineReason::Total)
+        } else if field.magnitude == 0 {
+            Use::Line(LineReason::Zero)
+        } else if field.class == Class::Fee && field.waived {
+            Use::Line(LineReason::Waived)
+        } else if field.class == Class::Balance {
+            Use::Line(LineReason::Balance)
+        } else if field.class == Class::Other && (field.magnitude == net || field.magnitude == gross.magnitude) {
+            Use::Line(LineReason::Repeated)
+        } else {
+            return None;
+        };
+        uses.push(used);
+    }
+    Some(Plan { amount: net, printed: net, fee: Some(fee_field.magnitude), total: Some(gross.magnitude), uses })
+}
+
 /// A form before sending: a balance or a limit (and the status bar), but no amount yet. Every
 /// token is a line and nothing is a row.
 fn form(fields: &[Field]) -> Option<Plan> {
@@ -422,7 +465,7 @@ pub(crate) fn read(
     if !one_transaction(&live) {
         return Reading::Other;
     }
-    if let Some(plan) = plan(&fields).or_else(|| form(&fields)) {
+    if let Some(plan) = plan(&fields).or_else(|| plan_net(&fields)).or_else(|| form(&fields)) {
         let content_infos = infos.get(content_start..).unwrap_or_default();
         let payee = crate::payee::find(content, content_infos);
         let found = Found { signals: &signals, plan: &plan, payee: payee.as_deref() };
@@ -492,7 +535,7 @@ fn confirmed(
         found.payee,
     );
     let fee_note = note_of(FEE_NOTE, found.payee);
-    let row_of = |kind: RowKind, text: &str, amount_minor: i64, printed_minor: i64, repaired: bool| Row {
+    let row_of = |kind: RowKind, text: &str, amount_minor: i64, printed_minor: i64, field: &Field| Row {
         kind,
         name: text.to_string(),
         note: text.to_string(),
@@ -502,8 +545,14 @@ fn confirmed(
         quantity_matches: None,
         date,
         included: flags.is_empty(),
-        repaired,
+        repaired: infos.get(field.row).is_some_and(|info| info.repaired),
         flags: flags.clone(),
+        currency: RowCurrency::main(&options.currency),
+        main_minor: infos
+            .get(field.row)
+            .and_then(|info| info.amounts.get(field.index))
+            .and_then(|amount| amount.main_minor),
+        mark: infos.get(field.row).and_then(|info| info.amounts.get(field.index)).and_then(|amount| amount.mark),
     };
     let mut amount_row = None;
     let mut fee_row = None;
@@ -514,10 +563,9 @@ fn confirmed(
         .collect();
     for (field, used) in fields.iter().zip(&plan.uses) {
         let info = infos.get(field.row);
-        let repaired = info.is_some_and(|info| info.repaired);
         match used {
-            Use::Amount => amount_row = Some(row_of(RowKind::Item, &note, plan.amount, plan.printed, repaired)),
-            Use::Fee => fee_row = Some(row_of(RowKind::Service, &fee_note, field.magnitude, field.magnitude, repaired)),
+            Use::Amount => amount_row = Some(row_of(RowKind::Item, &note, plan.amount, plan.printed, field)),
+            Use::Fee => fee_row = Some(row_of(RowKind::Service, &fee_note, field.magnitude, field.magnitude, field)),
             Use::Line(reason) => {
                 let minor = info.and_then(|info| info.amounts.get(field.index)).map_or(0, |amount| amount.minor);
                 let label = if field.label.is_empty() {
@@ -579,6 +627,7 @@ fn confirmed(
             total_minor: plan.total,
         }),
         payee: found.payee.map(str::to_string),
+        currency: options.currency.clone(),
     }
 }
 

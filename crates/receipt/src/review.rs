@@ -1,12 +1,24 @@
-//! The review's live sums (decisions 13 and 19): the included rows' total in the page's currency
-//! and the reconciliation against a printed total. Money stays in minor units and every sum is
-//! checked; a row in another currency is counted apart, never added in.
+//! The review's live sums (decisions 13, 19 and 53): the included rows' total in the page's
+//! currency and the reconciliation against a printed total, each currency's own sum, and the
+//! main-currency total of rows already converted. Money stays in minor units and every sum is
+//! checked; a row in another currency is never added into another currency's sum.
 
 /// One included row as the review holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Amount {
     pub amount_minor: i64,
     pub currency_code: String,
+    /// The row in the main currency (its conversion, done by the caller); `None` when it has no
+    /// rate yet.
+    pub main_minor: Option<i64>,
+}
+
+/// One currency's sum, in the order the rows first use it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrencySum {
+    pub currency_code: String,
+    /// `None` when it does not fit in an `i64`.
+    pub sum_minor: Option<i64>,
 }
 
 /// What the review header, the reconciliation line and the save button show.
@@ -22,6 +34,11 @@ pub struct Totals {
     pub difference_minor: Option<i64>,
     /// The rows add up to the printed total exactly, with no row in another currency.
     pub matches_total: bool,
+    /// Each currency's own sum ("$15.49 + ₱245.00").
+    pub by_currency: Vec<CurrencySum>,
+    /// Every row in the main currency ("≈ ₱1,234.00"); `None` when a row has no main amount yet
+    /// or the sum does not fit.
+    pub main_minor: Option<i64>,
 }
 
 /// The totals of `rows` for a page in `currency_code` with an optional printed total.
@@ -42,7 +59,22 @@ pub fn totals(rows: &[Amount], currency_code: &str, printed_total_minor: Option<
         other_currency_rows: others,
         difference_minor: difference,
         matches_total: difference == Some(0) && others == 0,
+        by_currency: by_currency(rows),
+        main_minor: rows.iter().try_fold(0_i64, |total, row| total.checked_add(row.main_minor?)),
     }
+}
+
+fn by_currency(rows: &[Amount]) -> Vec<CurrencySum> {
+    let mut sums: Vec<CurrencySum> = Vec::new();
+    for row in rows {
+        match sums.iter_mut().find(|sum| sum.currency_code.eq_ignore_ascii_case(&row.currency_code)) {
+            Some(sum) => sum.sum_minor = sum.sum_minor.and_then(|total| total.checked_add(row.amount_minor)),
+            None => {
+                sums.push(CurrencySum { currency_code: row.currency_code.clone(), sum_minor: Some(row.amount_minor) })
+            }
+        }
+    }
+    sums
 }
 
 #[cfg(test)]
@@ -50,7 +82,33 @@ mod tests {
     use super::*;
 
     fn php(amount_minor: i64) -> Amount {
-        Amount { amount_minor, currency_code: "PHP".into() }
+        Amount { amount_minor, currency_code: "PHP".into(), main_minor: Some(amount_minor) }
+    }
+
+    fn foreign(amount_minor: i64, code: &str, main_minor: Option<i64>) -> Amount {
+        Amount { amount_minor, currency_code: code.into(), main_minor }
+    }
+
+    fn sum(code: &str, sum_minor: i64) -> CurrencySum {
+        CurrencySum { currency_code: code.into(), sum_minor: Some(sum_minor) }
+    }
+
+    #[test]
+    fn each_currency_sums_apart_in_the_order_rows_first_use_it() {
+        let rows = [php(24_500), foreign(1_549, "USD", Some(89_900)), php(14_900), foreign(1_200, "JPY", Some(44_640))];
+        let totals = totals(&rows, "PHP", None);
+        assert_eq!(totals.by_currency, [sum("PHP", 39_400), sum("USD", 1_549), sum("JPY", 1_200)]);
+        assert_eq!(totals.main_minor, Some(173_940));
+    }
+
+    #[test]
+    fn the_main_total_waits_for_every_rate() {
+        let totals = totals(&[php(100), foreign(1_000, "USD", None)], "PHP", None);
+        assert_eq!(totals.main_minor, None);
+        assert_eq!(totals.by_currency, [sum("PHP", 100), sum("USD", 1_000)]);
+        let overflow = super::totals(&[php(i64::MAX), php(1)], "PHP", None);
+        assert_eq!(overflow.main_minor, None);
+        assert_eq!(overflow.by_currency, [CurrencySum { currency_code: "PHP".into(), sum_minor: None }]);
     }
 
     #[test]
@@ -82,7 +140,7 @@ mod tests {
 
     #[test]
     fn a_row_in_another_currency_is_counted_but_never_added() {
-        let rows = [php(10_000), Amount { amount_minor: 2_000, currency_code: "USD".into() }];
+        let rows = [php(10_000), foreign(2_000, "USD", None)];
         let totals = totals(&rows, "php", Some(10_000));
         assert_eq!(totals.count, 2);
         assert_eq!(totals.sum_minor, Some(10_000));
