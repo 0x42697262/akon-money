@@ -183,31 +183,48 @@ so its numbers are an upper bound until a held-out set is labeled.
     has fewer decimals than such an amount needs (`KWD 0.375` read in centavos) the amount is cut
     toward zero and the row is unchecked with `FractionNotHeld`. The decision-33 token count uses
     the same scan, so the invariant still holds.
-  - **A row without a mark** takes the currency the page names ("Prices in SGD", a column header
-    "Amount (USD)": a code in parentheses or after IN or CURRENCY, on a line without amounts and
-    with a header word, AMOUNT, AMT, PRICE, PRICES, TOTAL or CURRENCY; "(RON)" alone or "DINE IN
-    USD" declare nothing), else the one currency every marked **row** names (a mark on a total
-    line does not count), else the main currency. That inheritance never happens on a page that
-    also prints a main-currency amount (a pair's peso side included), and a row that inherits on
-    a page with other unmarked amounts (an unmarked total) is unsure, shown amber (gate G1: a card
-    statement's unmarked peso column must never turn foreign). A **bare "$"** is the page's
-    dollar when the page names one or every marked row uses one, otherwise the user's most used
+  - **The evidence model** (gates G1 and G1b, coordinator round 3) decides everything a row's
+    own mark does not. **Main evidence**: a main-currency mark, code or word next to an amount
+    (₱, PHP, Php, peso), a pair's marked main side, or a declared main currency. **Foreign
+    evidence**: every foreign currency named anywhere on the page (rows, totals, unit-price
+    columns such as `3 @ USD 4.99`, a declaration). A **declaration** is a code in parentheses or
+    after IN or CURRENCY on a line without amounts and with a header word (AMOUNT, AMT, PRICE,
+    PRICES, TOTAL, CURRENCY); "(RON)" alone or "DINE IN USD" declare nothing.
+
+    | Page | An unmarked row | Source | Amber |
+    |---|---|---|---|
+    | declares a currency ("Prices in SGD", "Amount (USD)") | that currency | `Page` | no |
+    | main evidence, with or without foreign evidence | the main currency | `Main` | no |
+    | foreign evidence names ONE currency, no main evidence | that currency | `Rows` | unless the rows add up to a printed total marked with it |
+    | foreign evidence names several currencies, no main evidence | the main currency | `Main` | yes |
+    | only bare "$" marks | the most used dollar | `Dollar` | yes |
+    | no evidence | the main currency | `Main` | no |
+
+    A row with its own mark is in that currency (`Line`). A **bare "$"** is the declared dollar
+    or the one dollar the foreign evidence names (no main evidence), else the user's most used
     dollar (the store's `most_used_dollar`: most expenses, the latest on a tie, USD without any),
-    flagged unsure (`Source::Dollar`); the review shows it amber.
+    amber (`Source::Dollar`). A quantity keeps its unit's currency in the note ("3 × $4.99").
   - **A row in another exponent** is rescaled exactly (`¥1,200` is 1,200 yen); an amount its
     currency cannot hold (`Prices in JPY` with `800.50`) keeps the main currency's units and is
     unchecked with `FractionNotHeld` ("Has more decimals than its currency uses"), never silently
     saved in the main currency. The page's totals, charges and lines follow the
     page's currency the same way (a line keeps the token as read in `printed_minor`, which the
     decision-33 accounting compares), and `rows_sum_minor` adds only the rows in the page's currency.
-  - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, the peso amount
-    alone with its mark on the line below, or an unmarked amount right of an amount with a named
-    foreign currency on the same row, a card statement's peso column, unless it is a multiple of
-    it) is ONE row in the foreign currency; the main amount is
-    its exact main amount and a `Converted` line. The FFI hands the review the manual rate that
-    converts the row to exactly that amount (`store::expression::exact_rate`, the shortest decimal
-    that does, at most 18 decimals), so it is saved through the existing rate fields: no schema
-    change.
+  - **One purchase in two currencies** ("USD 15.49 · PHP 899.00" on one row, or the peso amount
+    alone with its mark on the line below) is ONE row in the foreign currency with the peso amount
+    as its exact main amount and a `Converted` line. **An unmarked amount is a pair's main side**
+    only when ALL hold: the page has main evidence; it is right of the one amount with a named
+    foreign currency on its row; it is not a multiple of it (a quantity), not equal to a
+    foreign-marked amount elsewhere (a total) nor to the sum of the foreign-marked amounts; and
+    its implied rate is within `PAIR_RATE_TOLERANCE_PERCENT` (20 %) of the store's day rate for
+    that currency. The parser only proposes it (`main_candidate`); the review checks it in Rust
+    (`receipt_main_amount_plausible`, `store::expression::within_percent`) once the day's rate
+    resolves, and until then and when it fails (or no rate exists) the row has no exact main
+    amount and is converted at the usual rate. So "Pasta €12.00 / 13.20" (no main evidence) is
+    EUR 13.20, amber, and "Burger US$10.00 / 12.50" with "TOTAL US$12.50" is USD 12.50, sure. The
+    FFI hands the review the manual rate that converts a row to exactly its main amount
+    (`store::expression::exact_rate`, the shortest decimal that does, at most 18 decimals), so it
+    is saved through the existing rate fields: no schema change.
   - **"Amount − fee = total to bank"** (a wallet paying out to a bank): when no other reading
     fits, an amount equal to the labeled amount minus the fee is the transfer row, the fee its own
     row and the labeled amount a total line; the two rows add up to the amount.
@@ -218,16 +235,17 @@ so its numbers are an upper bound until a held-out set is labeled.
     each foreign row shows "≈ … at the <day> rate" or "= … from the screenshot (exact)". The
     conversions and the sums are Rust (`receipt_review_totals` with each row's rate or printed
     main amount); a foreign row is saved at its day's rate (the editor's lookup), and a row with
-    no rate at all is not saved (`RateRequired`). An amount, currency or rate changed in Edit
-    expense drops the screenshot's exact main amount and the amber doubt (the exact rate itself
-    coming back keeps it). The amount's tap target is 48 × 48 dp, laid out at the text's size
+    no rate at all is not saved (`RateRequired`). A changed amount or currency, or a rate the owner
+    typed in Edit expense (a manual rate), drops the screenshot's exact main amount and the amber
+    doubt; the day's rate the editor fetches on its own never does, so a note edit keeps it. The amount's tap target is 48 × 48 dp, laid out at the text's size
     so the row does not move.
   - **Measured**: the 23 receipts and the 40 redacted transfers read exactly as before on every
     scored metric, with 0 rows read in another currency on either set; two promotional
     whole-number amounts with a peso mark are new unchecked rows on the transfer set (7 → 9 unchecked in
-    all). After gate G1 (peso columns, yen cents, marks inside names, three decimals, header
-    words) both sets are still identical. Committed tests: the mockup's six samples and 19 more
-    layouts (`crates/receipt/tests/currencies.rs`).
+    all). After gates G1 and G1b (peso columns, yen cents, marks inside names, three decimals,
+    header words, the evidence model) both sets are still identical. Committed tests: the
+    mockup's six samples, more layouts, and every gate probe in one table
+    (`every_gate_probe_gives_what_the_evidence_model_says` in `crates/receipt/tests/currencies.rs`).
 - **The time of entry** (decision 56): a row with a date but no printed time is saved at the
   moment the review is saved, in the device zone (to the minute), also after the row was opened
   in Edit expense (the time the editor showed is kept only when it was changed there); a time

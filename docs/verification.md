@@ -256,17 +256,23 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] A USD wallet payout to a bank ("Transfer amount $640.00 USD", "Fee $6.40 USD", "Total to
   bank $633.60 USD"): **Transfer $633.60** and **Fee $6.40**, both checked, adding up to $640.00;
   the $640.00 is "Total" under **Not used**.
-- [ ] A card statement screenshot with "NETFLIX.COM USD 15.49" and 899.00 in the amount column,
-  then "JOLLIBEE 245.00": Netflix is ONE row, $15.49 "= ₱899.00 from the screenshot (exact)",
-  and Jollibee stays ₱245.00 (never USD). A receipt whose one row says "S$6.50" with an
-  unmarked "2.20" row and an unmarked total: the 2.20 row is S$2.20, amber, with "Currency taken
-  from the other rows · tap the amount".
+- [ ] A card statement with a peso mark somewhere (a "PHP" or "₱" amount, or "Amount (PHP)"),
+  "NETFLIX.COM USD 15.49" and 899.00 in the amount column, then "JOLLIBEE 245.00": Netflix is ONE
+  row, $15.49, "= ₱899.00 from the screenshot (exact)" once the day's rate has loaded (it agrees
+  within 20 %), and Jollibee stays ₱245.00. The same page without any peso mark: both rows are
+  amber in USD ("Currency taken from the other rows"); fix them with one tap on the amount.
+- [ ] A foreign receipt "Pasta €12.00 / 13.20": the row is €13.20 (amber), never "exact ₱13.20".
+  "Kopi 1.80, Toast 3.50, TOTAL S$5.30": both rows S$, not amber (they add up to the marked
+  total). "Cable 3 @ USD 4.99 14.97": $14.97, amber, note "… 3 × $4.99". A page with USD and EUR
+  rows and an unmarked row: the unmarked row is in pesos, amber. A receipt whose one row says
+  "S$6.50" with an unmarked "2.20" row and an unmarked total: the 2.20 row is S$2.20, amber.
 - [ ] "Tea ¥12.50 / Cake ¥8.00": both rows are CN¥ (the yuan). "Prices in JPY" with 800.50:
   the row is unchecked with "Has more decimals than its currency uses…". "1 Pound Cake 150.00"
   keeps "Pound Cake" as its note. "US $12.00" is $12.00 (USD, not amber). "KWD 1.250" is KWD
   1.250. A receipt that prints "(RON)" or "DINE IN USD" stays in your main currency.
-- [ ] Tap Netflix (exact ₱899.00), change the amount to 15.94 in Edit expense, **Save**: the row
-  now shows "≈ ₱… at the <day> rate", not the screenshot's amount. Open an amount's menu: every
+- [ ] Tap Netflix (exact ₱899.00), change only its note in Edit expense, **Save**: it still shows
+  "= ₱899.00 … (exact)". Change the amount to 15.94 instead: the row now shows "≈ ₱… at the <day>
+  rate", not the screenshot's amount. Open an amount's menu: every
   item is easy to hit (48 dp), and the rows do not move.
 - [ ] Time of entry: scan a receipt with a date but no printed time and save it at, say, 21:07:
   History shows it at 21:07 on the printed date (not 12:00), also when a row was opened in Edit
