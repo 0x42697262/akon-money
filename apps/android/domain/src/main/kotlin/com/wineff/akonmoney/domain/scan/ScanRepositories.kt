@@ -31,14 +31,6 @@ interface ScanRepository {
 
     fun dollarCodes(): List<String>
 
-    suspend fun mainAmountPlausible(
-        amountMinor: Long,
-        currencyCode: String,
-        mainMinor: Long,
-        mainCode: String,
-        rate: String,
-    ): Boolean
-
     suspend fun recentCurrencies(): List<String>
 
     suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense>

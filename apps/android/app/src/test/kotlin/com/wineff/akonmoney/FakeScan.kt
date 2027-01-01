@@ -54,14 +54,6 @@ class FakeScanRepository : ScanRepository {
 
     override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> = emptyList()
 
-    override suspend fun mainAmountPlausible(
-        amountMinor: Long,
-        currencyCode: String,
-        mainMinor: Long,
-        mainCode: String,
-        rate: String,
-    ): Boolean = false
-
     override fun dollarCodes(): List<String> = listOf("USD")
 
     override suspend fun recentCurrencies(): List<String> = emptyList()
