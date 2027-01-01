@@ -208,6 +208,10 @@ open class FakeStore : StoreInterface {
 
     override fun mainCurrency(): CurrencyOut = TEST_CURRENCIES.first { it.code == mainCode }
 
+    override fun mostUsedDollar(): String = "USD"
+
+    override fun recentCurrencies(limit: UInt): List<String> = emptyList()
+
     override fun monthPace(today: String, zoneId: String): MonthPaceOut = unsupported()
 
     override fun monthCurves(query: ExpenseQueryInput, asOf: String, zoneId: String): List<MonthCurveOut> =

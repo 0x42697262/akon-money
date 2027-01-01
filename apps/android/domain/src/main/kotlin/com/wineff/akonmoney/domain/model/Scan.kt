@@ -41,7 +41,10 @@ enum class ScanLineReason {
     Repeated,
     Waived,
     StatusBar,
+    Converted,
 }
+
+enum class ScanCurrencySource { Line, Page, Rows, Dollar, Main }
 
 enum class ScanProblem {
     Unreadable,
@@ -70,6 +73,10 @@ data class ScanRow(
     val date: LocalDate?,
     val included: Boolean,
     val flags: List<ScanRowFlag>,
+    val currencyCode: String? = null,
+    val currencySource: ScanCurrencySource = ScanCurrencySource.Main,
+    val mainAmountMinor: Long? = null,
+    val exactRate: String? = null,
 )
 
 data class ScanLine(val label: String, val amountMinor: Long, val reason: ScanLineReason)
@@ -88,6 +95,7 @@ data class ScanParse(
     val problems: List<ScanProblem>,
     val confirmation: ScanConfirmation? = null,
     val payee: String? = null,
+    val mainCurrencyCode: String = currencyCode,
 )
 
 data class ScanNote(val text: String, val shortened: Boolean, val fits: Boolean)
@@ -104,7 +112,14 @@ enum class ScanDuplicateMatch { Likely, Possible }
 
 data class ScanDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val expense: Expense)
 
-data class ScanAmount(val amountMinor: Long, val currencyCode: String)
+data class ScanAmount(
+    val amountMinor: Long,
+    val currencyCode: String,
+    val rate: String? = null,
+    val mainAmountMinor: Long? = null,
+)
+
+data class ScanCurrencySum(val currencyCode: String, val sumMinor: Long?)
 
 data class ScanTotals(
     val count: Int,
@@ -112,6 +127,9 @@ data class ScanTotals(
     val otherCurrencyCount: Int,
     val differenceMinor: Long?,
     val matchesTotal: Boolean,
+    val byCurrency: List<ScanCurrencySum> = emptyList(),
+    val mainMinor: Long? = null,
+    val rowMainMinor: List<Long?> = emptyList(),
 )
 
 data class ScanCorner(val x: Float, val y: Float)

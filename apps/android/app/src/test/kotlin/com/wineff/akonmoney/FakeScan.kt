@@ -54,6 +54,10 @@ class FakeScanRepository : ScanRepository {
 
     override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> = emptyList()
 
+    override fun dollarCodes(): List<String> = listOf("USD")
+
+    override suspend fun recentCurrencies(): List<String> = emptyList()
+
     private companion object {
         const val SHARED_MAX = 59
     }

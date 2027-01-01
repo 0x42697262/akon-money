@@ -29,6 +29,10 @@ interface ScanRepository {
 
     suspend fun totals(rows: List<ScanAmount>, currencyCode: String, printedTotalMinor: Long?): ScanTotals
 
+    fun dollarCodes(): List<String>
+
+    suspend fun recentCurrencies(): List<String>
+
     suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense>
 }
 
