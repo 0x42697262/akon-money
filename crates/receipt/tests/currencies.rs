@@ -8,6 +8,7 @@ mod support;
 
 use chrono::NaiveDate;
 use receipt::currency::Source;
+use receipt::parse::DayRate;
 use receipt::parse::{LineReason, RowFlag};
 use receipt::{parse, Options, Parse};
 use support::{left, Layout};
@@ -19,6 +20,7 @@ fn options_with(dollar: &str) -> Options {
         symbol: "₱".into(),
         currency: "PHP".into(),
         dollar: dollar.into(),
+        day_rates: Vec::new(),
     }
 }
 
@@ -93,11 +95,11 @@ fn rows_without_a_mark_take_the_currency_the_page_names() {
 }
 
 #[test]
-fn a_row_that_inherits_a_currency_beside_an_unmarked_total_is_unsure() {
+fn an_unmarked_row_beside_foreign_rows_is_in_the_main_currency_and_unsure() {
     let parsed = run(&support::currency_inherited_unsure());
     assert_eq!(
         rows(&parsed),
-        [("Laksa", 650, "SGD", Source::Line, true), ("Teh tarik", 220, "SGD", Source::Rows, true)]
+        [("Laksa", 650, "SGD", Source::Line, true), ("Teh tarik", 220, "PHP", Source::Main, true)]
     );
     assert_eq!(parsed.rows.iter().map(|row| row.currency.unsure()).collect::<Vec<_>>(), [false, true]);
 }
@@ -238,12 +240,11 @@ struct Want {
     unsure: bool,
     included: bool,
     main: Option<i64>,
-    candidate: bool,
     unheld: bool,
 }
 
 fn want(note: &'static str, amount: i64, code: &'static str, source: Source) -> Want {
-    Want { note, amount, code, source, unsure: false, included: true, main: None, candidate: false, unheld: false }
+    Want { note, amount, code, source, unsure: false, included: true, main: None, unheld: false }
 }
 
 impl Want {
@@ -257,10 +258,6 @@ impl Want {
 
     fn main(self, minor: i64) -> Self {
         Self { main: Some(minor), ..self }
-    }
-
-    fn candidate(self) -> Self {
-        Self { candidate: true, ..self }
     }
 
     fn unheld(self) -> Self {
@@ -280,7 +277,6 @@ fn got(parsed: &Parse) -> Vec<Want> {
             unsure: row.currency.unsure(),
             included: row.included,
             main: row.main_minor,
-            candidate: row.main_candidate,
             unheld: row.has(RowFlag::FractionNotHeld),
         })
         .collect()
@@ -290,40 +286,78 @@ fn page(name: &'static str) -> Layout {
     Layout::new(name).text("Dec 27, 2026")
 }
 
-/// Every probe of gates G1 and G1b (made-up layouts), each with what the evidence model gives
-/// (ADR 0032's table): main evidence (₱, PHP, Php, peso, a declared main currency), foreign
-/// evidence (every foreign mark on the page), and when an unmarked amount is a pair's main side.
-fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
+/// The store's rates the FFI would pass for the probes' day (and for today, for pages without
+/// a date).
+fn day_rates() -> Vec<DayRate> {
+    let days = [NaiveDate::from_ymd_opt(2026, 12, 27).unwrap(), NaiveDate::from_ymd_opt(2027, 1, 2).unwrap()];
+    let rates = [("USD", "58.15"), ("EUR", "63.10"), ("SGD", "43.20"), ("JPY", "0.372"), ("MYR", "12.40")];
+    days.iter()
+        .flat_map(|date| {
+            rates.iter().map(|(code, rate)| DayRate { code: (*code).into(), date: *date, rate: (*rate).into() })
+        })
+        .collect()
+}
+
+/// With the store's day rates, or offline (no rate for any currency).
+#[derive(Clone, Copy)]
+enum Rates {
+    Stored,
+    Offline,
+}
+
+/// Every probe of gates G1, G1b and G1c (made-up layouts), each with what rules v2 give
+/// (ADR 0032's table).
+fn probes() -> Vec<(Layout, Rates, Vec<Want>)> {
+    use Rates::{Offline, Stored};
     use Source::{Dollar, Line, Main, Page, Rows};
+    let statement = |name| page(name).item("NETFLIX.COM USD 15.49", "899.00").item("JOLLIBEE", "245.00");
     vec![
         (
-            page("g1-h1-statement-column").item("NETFLIX.COM USD 15.49", "899.00").item("JOLLIBEE", "245.00"),
-            "USD",
+            statement("g1-h1-statement-column"),
+            Stored,
+            vec![want("NETFLIX.COM", 1_549, "USD", Line).main(89_900), want("JOLLIBEE", 24_500, "PHP", Main)],
+        ),
+        (
+            page("g1-h1-statement-priced").priced("NETFLIX.COM", "USD 15.49", "899.00").item("JOLLIBEE", "245.00"),
+            Stored,
+            vec![want("NETFLIX.COM", 1_549, "USD", Line).main(89_900), want("JOLLIBEE", 24_500, "PHP", Main)],
+        ),
+        (
+            statement("g1-h1-statement-offline"),
+            Offline,
             vec![
                 want("NETFLIX.COM", 89_900, "USD", Rows).unsure(),
-                want("JOLLIBEE", 24_500, "USD", Rows).unsure(),
+                want("JOLLIBEE", 24_500, "PHP", Main),
                 want("NETFLIX.COM", 1_549, "USD", Line).unchecked(),
             ],
         ),
         (
-            page("g1-h1-statement-priced").priced("NETFLIX.COM", "USD 15.49", "899.00").item("JOLLIBEE", "245.00"),
-            "USD",
+            statement("g1c-h3-statement-total").item("TOTAL", "1,144.00"),
+            Stored,
+            vec![want("NETFLIX.COM", 1_549, "USD", Line).main(89_900), want("JOLLIBEE", 24_500, "PHP", Main)],
+        ),
+        (
+            page("g1c-h3-two-pairs")
+                .item("AMAZON USD 25.00", "1,452.50")
+                .item("STEAM USD 9.99", "580.42")
+                .item("GRAB", "245.00"),
+            Stored,
             vec![
-                want("NETFLIX.COM", 89_900, "USD", Rows).unsure(),
-                want("JOLLIBEE", 24_500, "USD", Rows).unsure(),
-                want("NETFLIX.COM", 1_549, "USD", Line).unchecked(),
+                want("AMAZON", 2_500, "USD", Line).main(145_250),
+                want("STEAM", 999, "USD", Line).main(58_042),
+                want("GRAB", 24_500, "PHP", Main),
             ],
         ),
         (
             page("g1-h1-statement-both")
                 .segments(&[left(40.0, "NETFLIX.COM"), support::right(760.0, "USD 15.49 · PHP 899.00")])
                 .item("JOLLIBEE", "245.00"),
-            "USD",
+            Offline,
             vec![want("NETFLIX.COM", 1_549, "USD", Line).main(89_900), want("JOLLIBEE", 24_500, "PHP", Main)],
         ),
         (
             page("g1-h1-peso-below").item("Netflix USD", "15.49").item("PHP", "899.00").item("Spotify", "149.00"),
-            "USD",
+            Offline,
             vec![want("Netflix", 1_549, "USD", Line).main(89_900), want("Spotify", 14_900, "PHP", Main)],
         ),
         (
@@ -331,30 +365,27 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
                 .segments(&[left(40.0, "Date"), left(240.0, "Description"), support::right(760.0, "Amount (PHP)")])
                 .item("NETFLIX.COM USD 15.49", "899.00")
                 .item("JOLLIBEE", "245.00"),
-            "USD",
-            vec![
-                want("NETFLIX.COM", 1_549, "USD", Line).main(89_900).candidate(),
-                want("JOLLIBEE", 24_500, "PHP", Page),
-            ],
+            Stored,
+            vec![want("NETFLIX.COM", 1_549, "USD", Line).main(89_900), want("JOLLIBEE", 24_500, "PHP", Page)],
         ),
         (
             page("statement-peso-mark").item("Lunch", "Php 250.00").item("NETFLIX.COM USD 15.49", "899.00"),
-            "USD",
-            vec![want("Lunch", 25_000, "PHP", Line), want("NETFLIX.COM", 1_549, "USD", Line).main(89_900).candidate()],
+            Stored,
+            vec![want("Lunch", 25_000, "PHP", Line), want("NETFLIX.COM", 1_549, "USD", Line).main(89_900)],
         ),
         (
             page("g1-fix3-unmarked-total").item("Laksa", "S$6.50").item("Teh tarik", "2.20").item("TOTAL", "8.70"),
-            "USD",
-            vec![want("Laksa", 650, "SGD", Line), want("Teh tarik", 220, "SGD", Rows).unsure()],
+            Stored,
+            vec![want("Laksa", 650, "SGD", Line), want("Teh tarik", 220, "PHP", Main).unsure()],
         ),
         (
             page("g1-m1-yuan-cents").item("Tea", "¥12.50").item("Cake", "¥8.00").item("TOTAL", "¥20.50"),
-            "USD",
+            Stored,
             vec![want("Tea", 1_250, "CNY", Line), want("Cake", 800, "CNY", Line)],
         ),
         (
             Layout::new("g1-m1-jpy-cents").text("Prices in JPY").text("Dec 27, 2026").item("Tea", "800.50"),
-            "USD",
+            Stored,
             vec![want("Tea", 80_050, "PHP", Main).unheld()],
         ),
         (
@@ -362,7 +393,7 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
                 .item("1 Pound Cake", "150.00")
                 .item("2 Dollar Socks", "99.00")
                 .item("TRY 2 FOR", "100.00"),
-            "USD",
+            Stored,
             vec![
                 want("Pound Cake", 15_000, "PHP", Main),
                 want("Dollar Socks", 9_900, "PHP", Main),
@@ -371,22 +402,26 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
         ),
         (
             page("g1-l1-no-number").item("We won a Pound Cake", "150.00"),
-            "USD",
+            Stored,
             vec![want("We won a Pound Cake", 15_000, "PHP", Main)],
         ),
         (
             page("g1-l2-spaced-dollar").item("Taxi", "US $12.00").item("Lunch", "S $3.50"),
-            "USD",
+            Stored,
             vec![want("Taxi", 1_200, "USD", Line), want("Lunch", 350, "SGD", Line)],
         ),
-        (page("g1-l2-hot-dogs").item("HOT DOGS $", "5.00"), "USD", vec![want("HOT DOGS", 500, "USD", Dollar).unsure()]),
+        (
+            page("g1-l2-hot-dogs").item("HOT DOGS $", "5.00"),
+            Stored,
+            vec![want("HOT DOGS", 500, "USD", Dollar).unsure()],
+        ),
         (
             page("g1-l2-kwd")
                 .item("Shawarma", "KWD 1.250")
                 .item("Kebab", "KWD 2.500")
                 .item("Tea", "KWD 1.25")
                 .item("Juice", "KWD 1.255"),
-            "USD",
+            Stored,
             vec![
                 want("Shawarma", 1_250, "KWD", Line),
                 want("Kebab", 2_500, "KWD", Line),
@@ -400,36 +435,36 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
                 .text("DINE IN TRY")
                 .text("Dec 27, 2026")
                 .item("Burger", "150.00"),
-            "USD",
+            Stored,
             vec![want("Burger", 15_000, "PHP", Main)],
         ),
         (
             Layout::new("g1-l2-declaration").text("All prices in SGD").text("Dec 27, 2026").item("Kopi", "1.80"),
-            "USD",
+            Stored,
             vec![want("Kopi", 180, "SGD", Page)],
         ),
         (
             page("g1-l2-stray-signs")
                 .segments(&[left(40.0, "Refund Amazon"), support::right(760.0, "-USD 12.00")])
                 .item("Refund", "(USD 12.00)"),
-            "USD",
+            Stored,
             vec![want("Refund Amazon", 1_200, "USD", Line).unchecked(), want("Refund", 1_200, "USD", Line).unchecked()],
         ),
-        (page("g1-l2-lowercase").item("Lunch usd", "12.00"), "USD", vec![want("Lunch usd", 1_200, "PHP", Main)]),
+        (page("g1-l2-lowercase").item("Lunch usd", "12.00"), Stored, vec![want("Lunch usd", 1_200, "PHP", Main)]),
         (
             page("g1-clean-marks").item("Nasi lemak", "RM 12.50").item("Satay", "Rp 45.000"),
-            "USD",
+            Stored,
             vec![want("Nasi lemak", 1_250, "MYR", Line), want("Satay", 4_500_000, "IDR", Line)],
         ),
-        (page("g1-clean-p-prefix").item("Bread", "P245.00"), "USD", vec![want("Bread", 24_500, "PHP", Main)]),
+        (page("g1-clean-p-prefix").item("Bread", "P245.00"), Stored, vec![want("Bread", 24_500, "PHP", Main)]),
         (
             page("g1-clean-page-dollar").item("Kaya toast", "S$3.50").item("Kopi", "$1.80"),
-            "USD",
+            Stored,
             vec![want("Kaya toast", 350, "SGD", Line), want("Kopi", 180, "SGD", Rows)],
         ),
         (
             page("g1-clean-code-after").item("Lunch", "12.00 USD").item("Cake", "8.00 EUR"),
-            "USD",
+            Stored,
             vec![want("Lunch", 1_200, "USD", Line), want("Cake", 800, "EUR", Line)],
         ),
         (
@@ -437,7 +472,7 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
                 .item("FARM FRESH", "120.00")
                 .item("WARM BREAD", "45.00")
                 .item("Rpm meter", "30.00"),
-            "USD",
+            Stored,
             vec![
                 want("FARM FRESH", 12_000, "PHP", Main),
                 want("WARM BREAD", 4_500, "PHP", Main),
@@ -446,13 +481,13 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
         ),
         (
             Layout::new("g1-clean-date-time").text("₱ 12/28/2026").text("USD 10:15").item("Iced Tea", "85.00"),
-            "USD",
+            Stored,
             vec![want("Iced Tea", 8_500, "PHP", Main)],
         ),
-        (page("g1-clean-yen").item("Steam", "¥1,200"), "USD", vec![want("Steam", 1_200, "JPY", Line)]),
+        (page("g1-clean-yen").item("Steam", "¥1,200"), Stored, vec![want("Steam", 1_200, "JPY", Line)]),
         (
             page("g1b-h2-pasta").priced("Pasta", "€12.00", "13.20").priced("Vino", "€6.00", "6.60"),
-            "USD",
+            Stored,
             vec![
                 want("Pasta", 1_320, "EUR", Rows).unsure(),
                 want("Vino", 660, "EUR", Rows).unsure(),
@@ -462,55 +497,69 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
         ),
         (
             page("g1b-h2-burger-tip").priced("Burger", "US$10.00", "12.50").item("TOTAL", "US$12.50"),
-            "USD",
+            Stored,
             vec![want("Burger", 1_250, "USD", Rows), want("Burger", 1_000, "USD", Line).unchecked()],
         ),
         (
-            page("g1b-h2-kopi").priced("Kopi", "S$1.80", "3.50"),
-            "USD",
-            vec![want("Kopi", 350, "SGD", Rows).unsure(), want("Kopi", 180, "SGD", Line).unchecked()],
+            page("g1b-h2-kopi").priced("Kopi", "S$1.80", "3.50").item("Toast", "S$2.20"),
+            Stored,
+            vec![
+                want("Kopi", 350, "SGD", Rows).unsure(),
+                want("Toast", 220, "SGD", Line),
+                want("Kopi", 180, "SGD", Line).unchecked(),
+            ],
         ),
         (
             page("h2-peso-page-foreign-total")
                 .item("Lunch", "₱250.00")
                 .priced("Burger", "US$10.00", "12.50")
                 .item("TOTAL", "US$12.50"),
-            "USD",
+            Stored,
             vec![
                 want("Lunch", 25_000, "PHP", Line).unchecked(),
-                want("Burger", 1_250, "PHP", Main),
+                want("Burger", 1_250, "USD", Rows),
                 want("Burger", 1_000, "USD", Line).unchecked(),
             ],
         ),
         (
             page("g1b-m3-total-sgd").item("Kopi", "1.80").item("Toast", "3.50").item("TOTAL", "S$5.30"),
-            "USD",
+            Stored,
             vec![want("Kopi", 180, "SGD", Rows), want("Toast", 350, "SGD", Rows)],
         ),
         (
+            page("g1c-m3-total-sgd-off").item("Kopi", "1.80").item("Toast", "3.50").item("TOTAL", "S$6.00"),
+            Stored,
+            vec![want("Kopi", 180, "PHP", Main).unsure(), want("Toast", 350, "PHP", Main).unsure()],
+        ),
+        (
             page("g1b-m3-total-usd").item("Burger", "10.00").item("Fries", "4.00").item("TOTAL", "USD 14.00"),
-            "USD",
+            Stored,
             vec![want("Burger", 1_000, "USD", Rows), want("Fries", 400, "USD", Rows)],
         ),
         (
             page("g1b-m3-unit-column").priced("Cable", "3 @ USD 4.99", "14.97"),
-            "USD",
-            vec![want("Cable 3 @ · 3 × $4.99", 1_497, "USD", Rows).unsure()],
+            Stored,
+            vec![want("Cable 3 @ · 3 × $4.99", 1_497, "USD", Line)],
+        ),
+        (
+            page("g1c-l8-quantity-near-the-rate").priced("Cable ties 12 @", "RM 1.00", "12.00"),
+            Stored,
+            vec![want("Cable ties 12 @ · 12 × RM 1", 1_200, "MYR", Line)],
         ),
         (
             page("g1b-m3-croissant")
                 .priced("Croissant 2 x", "€2.40", "4.80")
                 .priced("Espresso 1 x", "€1.90", "1.90")
                 .item("TOTAL", "€6.70"),
-            "USD",
-            vec![want("Croissant 2 x · 2 × €2.40", 480, "EUR", Rows), want("Espresso 1 x", 190, "EUR", Rows)],
+            Stored,
+            vec![want("Croissant 2 x · 2 × €2.40", 480, "EUR", Line), want("Espresso 1 x", 190, "EUR", Line)],
         ),
         (
             page("rule-c-several-foreign")
                 .item("Netflix", "USD 15.49")
                 .item("Hotel", "118.00 EUR")
                 .item("Snacks", "50.00"),
-            "USD",
+            Stored,
             vec![
                 want("Netflix", 1_549, "USD", Line),
                 want("Hotel", 11_800, "EUR", Line),
@@ -518,26 +567,75 @@ fn probes() -> Vec<(Layout, &'static str, Vec<Want>)> {
             ],
         ),
         (
-            page("rule-b-peso-word").item("Taxi", "250 pesos").item("Netflix", "USD 15.49").item("Snacks", "50.00"),
-            "USD",
+            page("rule-main-evidence-several-foreign")
+                .item("Taxi", "250 pesos")
+                .item("Netflix", "USD 15.49")
+                .item("Hotel", "118.00 EUR")
+                .item("Snacks", "50.00"),
+            Stored,
             vec![
                 want("Taxi", 25_000, "PHP", Line),
                 want("Netflix", 1_549, "USD", Line),
+                want("Hotel", 11_800, "EUR", Line),
                 want("Snacks", 5_000, "PHP", Main),
             ],
+        ),
+        (
+            page("g1c-l7-promo")
+                .item("Adobo", "390.00")
+                .item("Iced tea", "85.00")
+                .item("TOTAL", "475.00")
+                .text("Win a trip worth US$500"),
+            Stored,
+            vec![
+                want("Adobo", 39_000, "PHP", Main),
+                want("Iced tea", 8_500, "PHP", Main),
+                want("Win a trip worth", 50_000, "USD", Line).unchecked(),
+            ],
+        ),
+        (
+            page("g1c-l7-loyalty")
+                .item("Adobo", "390.00")
+                .item("Iced tea", "85.00")
+                .item("TOTAL", "475.00")
+                .text("Earn 1 pt per $1 spent"),
+            Stored,
+            vec![
+                want("Adobo", 39_000, "PHP", Main),
+                want("Iced tea", 8_500, "PHP", Main),
+                want("Earn 1 pt per", 100, "USD", Dollar).unsure().unchecked(),
+            ],
+        ),
+        (
+            page("g1c-l9-perfume").priced("Perfume", "USD 50.00", "45.00").item("TOTAL", "PHP 2,610.00"),
+            Stored,
+            vec![want("Perfume", 4_500, "USD", Rows).unsure(), want("Perfume", 5_000, "USD", Line).unchecked()],
         ),
     ]
 }
 
 #[test]
-fn every_gate_probe_gives_what_the_evidence_model_says() {
+fn every_gate_probe_gives_what_rules_v2_say() {
     let mut wrong = Vec::new();
-    for (layout, dollar, expected) in probes() {
-        let parsed = parse(&layout.page(), &options_with(dollar));
+    for (layout, rates, expected) in probes() {
+        let mut options = options_with("USD");
+        if matches!(rates, Rates::Stored) {
+            options.day_rates = day_rates();
+        }
+        let parsed = parse(&layout.page(), &options);
         let actual = got(&parsed);
         if actual != expected {
             wrong.push(format!("{}:\n  got  {actual:?}\n  want {expected:?}", layout.name));
         }
     }
     assert!(wrong.is_empty(), "{} probes differ:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_pair_needs_the_rate_of_its_currency_on_its_day() {
+    let parsed = parse(&page("rate-needs").item("NETFLIX.COM USD 15.49", "899.00").page(), &options_with("USD"));
+    assert_eq!(
+        parsed.rate_needs,
+        [receipt::parse::RateNeed { code: "USD".into(), date: NaiveDate::from_ymd_opt(2026, 12, 27).unwrap() }]
+    );
 }

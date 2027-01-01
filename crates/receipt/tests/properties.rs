@@ -14,6 +14,7 @@ fn options() -> Options {
         symbol: "₱".into(),
         currency: "PHP".into(),
         dollar: "USD".into(),
+        day_rates: Vec::new(),
     }
 }
 

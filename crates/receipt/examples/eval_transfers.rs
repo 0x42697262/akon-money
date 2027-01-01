@@ -89,7 +89,14 @@ fn main() {
         .unwrap_or_else(|_| fail("AKON_RECEIPT_EVAL_TODAY is YYYY-MM-DD"));
     let text = std::fs::read_to_string(&labels_path).unwrap_or_else(|_| fail("cannot read the labels file"));
     let labels: Value = serde_json::from_str(&text).unwrap_or_else(|_| fail("the labels file is not JSON"));
-    let options = Options { today, exponent: 2, symbol: "₱".into(), currency: "PHP".into(), dollar: "USD".into() };
+    let options = Options {
+        today,
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+        day_rates: Vec::new(),
+    };
     let entries = labels["labels"].as_array().unwrap_or_else(|| fail("the labels have no entries"));
     let mut score = Score::default();
     for entry in entries {

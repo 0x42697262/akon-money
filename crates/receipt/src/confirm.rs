@@ -557,10 +557,10 @@ fn confirmed(
             .get(field.row)
             .and_then(|info| info.amounts.get(field.index))
             .is_some_and(|amount| amount.inexact),
-        main_candidate: infos
+        inherited: infos
             .get(field.row)
             .and_then(|info| info.amounts.get(field.index))
-            .is_some_and(|amount| amount.main_candidate),
+            .and_then(|amount| amount.inherited),
     };
     let mut amount_row = None;
     let mut fee_row = None;
@@ -581,7 +581,8 @@ fn confirmed(
                 } else {
                     field.label.clone()
                 };
-                recognized.push(Line::new(label, minor, *reason));
+                let mark = info.and_then(|info| info.amounts.get(field.index)).and_then(|amount| amount.mark);
+                recognized.push(Line::marked(label, minor, *reason, mark));
             }
         }
     }
@@ -636,6 +637,7 @@ fn confirmed(
         }),
         payee: found.payee.map(str::to_string),
         currency: options.currency.clone(),
+        rate_needs: Vec::new(),
     }
 }
 

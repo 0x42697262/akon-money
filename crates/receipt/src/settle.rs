@@ -53,30 +53,21 @@ fn declared(rows: &[VisualRow], infos: &[Info]) -> Option<&'static str> {
     }
 }
 
-/// Main-currency evidence (rule 1): a main-currency mark, code or word next to an amount (a
-/// pair's main side included) or a declared main currency.
-pub(crate) fn main_evidence(rows: &[VisualRow], infos: &[Info], main: &str) -> bool {
-    let marked = infos
-        .iter()
-        .flat_map(|info| info.amounts.iter())
-        .any(|amount| amount.mark.and_then(|mark| mark.code(false)) == Some(main));
-    let paired =
-        infos.iter().flat_map(|info| info.set_aside.iter()).any(|(_, _, reason)| *reason == LineReason::Converted);
-    marked || paired || declared(rows, infos) == Some(main)
-}
-
-/// What the page says about its currency: the evidence model of decision 53 (ADR 0032's table).
+/// What the page says about its currency: rules v2 of decision 53 (ADR 0032's table). Evidence
+/// counts only from marks on checked rows, totals, unit-price columns and a declaration; marks
+/// on lines left unparsed or unchecked (a promotion, a loyalty line) never count.
 struct Page {
     /// The currency the page names.
     declared: Option<&'static str>,
-    /// Main-currency evidence anywhere on the page.
+    /// Main-currency evidence: a main mark on the evidence, a declared main currency, or a pair
+    /// whose main side was accepted.
     main_seen: bool,
-    /// Every foreign currency named on the page (rows, totals, unit-price columns).
-    foreign: Vec<&'static str>,
-    /// Some amounts are marked only with a bare `$`, none with a currency.
-    only_dollars: bool,
-    /// The included rows add up to a printed total marked with the one foreign currency.
-    reconciled: bool,
+    /// Foreign evidence: a foreign mark on the evidence, or a declared foreign currency.
+    foreign_seen: bool,
+    /// The named foreign currencies in the evidence (a bare `$` takes the one named dollar).
+    named: Vec<&'static str>,
+    /// A foreign-marked total: the currency it names and whether the rows add up to it.
+    total: Option<(&'static str, bool)>,
     yuan: bool,
     dollar: String,
     main: String,
@@ -85,83 +76,98 @@ struct Page {
 impl Page {
     fn read(rows: &[VisualRow], infos: &[Info], parsed: &Parse, options: &Options) -> Self {
         let text = rows.iter().map(VisualRow::text).collect::<Vec<_>>().join(" ");
-        let amounts = || infos.iter().flat_map(|info| info.amounts.iter());
-        let yen_cents = amounts().any(|amount| {
+        let yen_cents = infos.iter().flat_map(|info| info.amounts.iter()).any(|amount| {
             amount.mark.is_some_and(|mark| mark.names == Names::Yen)
                 && rescale_between(amount.minor, options.exponent, 0).is_none()
         });
         let yuan = crate::currency::yuan_sign(&text) || yen_cents;
         let main = options.currency.as_str();
         let declared = declared(rows, infos);
-        let mut foreign: Vec<&'static str> = amounts()
-            .filter_map(|amount| amount.mark.and_then(|mark| mark.code(yuan)))
-            .chain(declared)
-            .filter(|code| *code != main)
-            .collect();
-        foreign.sort_unstable();
-        foreign.dedup();
-        let main_seen = main_evidence(rows, infos, main);
-        let dollars = amounts().any(|amount| amount.mark.is_some_and(|mark| mark.names == Names::Dollar));
-        let total = parsed.reconciliation.total_minor.filter(|_| parsed.reconciliation.rows_match_total);
-        let reconciled = match (foreign.as_slice(), total) {
-            ([code], Some(total)) => amounts()
-                .any(|amount| amount.minor == total && amount.mark.and_then(|mark| mark.code(yuan)) == Some(*code)),
-            _ => false,
+        let evidence_lines = || {
+            parsed
+                .lines
+                .iter()
+                .filter(|line| matches!(line.reason, LineReason::Total | LineReason::Subtotal | LineReason::UnitPrice))
         };
+        let marks: Vec<Mark> = parsed
+            .rows
+            .iter()
+            .filter(|row| row.included)
+            .filter_map(|row| row.mark)
+            .chain(evidence_lines().filter_map(|line| line.mark))
+            .collect();
+        let is_main = |mark: &Mark| mark.code(yuan) == Some(main);
+        let paired =
+            infos.iter().flat_map(|info| info.set_aside.iter()).any(|(_, _, reason)| *reason == LineReason::Converted);
+        let foreign_marks: Vec<&Mark> =
+            marks.iter().filter(|mark| !is_main(mark) && !(mark.names == Names::Dollar && is_dollar(main))).collect();
+        let mut named: Vec<&'static str> = foreign_marks.iter().filter_map(|mark| mark.code(yuan)).collect();
+        named.sort_unstable();
+        named.dedup();
         let dollar = if is_dollar(&options.dollar) { options.dollar.clone() } else { DEFAULT_DOLLAR.to_string() };
-        Self {
+        let mut page = Self {
             declared,
-            main_seen,
-            only_dollars: foreign.is_empty() && dollars && !main_seen,
-            foreign,
-            reconciled,
+            main_seen: marks.iter().any(is_main) || paired || declared == Some(main),
+            foreign_seen: !foreign_marks.is_empty() || declared.is_some_and(|code| code != main),
+            named,
+            total: None,
             yuan,
             dollar,
             main: options.currency.clone(),
-        }
+        };
+        page.total = evidence_lines()
+            .filter(|line| line.reason == LineReason::Total)
+            .filter_map(|line| {
+                let mark = line.mark.filter(|mark| !is_main(mark))?;
+                let (code, _, _) = page.of(Some(mark), None);
+                let code = lookup(&code)?.code;
+                let sum = parsed
+                    .rows
+                    .iter()
+                    .filter(|row| row.included)
+                    .filter(|row| match row.mark {
+                        None => row.inherited.is_none(),
+                        Some(mark) => page.of(Some(mark), None).0 == code,
+                    })
+                    .try_fold(0_i64, |sum, row| sum.checked_add(row.amount_minor));
+                Some((code, sum == Some(line.printed_minor)))
+            })
+            .max_by_key(|(_, reconciled)| *reconciled);
+        page
     }
 
-    /// The one foreign currency the page names, on a page without main-currency evidence.
-    fn inherited(&self) -> Option<&'static str> {
-        match self.foreign.as_slice() {
-            [one] if !self.main_seen => Some(*one),
-            _ => None,
-        }
-    }
-
-    /// The currency of an unmarked amount and whether it is a guess (rule 2).
+    /// The currency of an unmarked row and whether it is a guess (rule 3).
     fn unmarked(&self) -> (String, Source, bool) {
         if let Some(code) = self.declared {
-            (code.to_string(), Source::Page, false)
-        } else if self.main_seen {
-            (self.main.clone(), Source::Main, false)
-        } else if let Some(code) = self.inherited() {
-            (code.to_string(), Source::Rows, !self.reconciled)
-        } else if self.foreign.len() > 1 {
-            (self.main.clone(), Source::Main, true)
-        } else if self.only_dollars {
-            (self.dollar.clone(), Source::Dollar, true)
-        } else {
-            (self.main.clone(), Source::Main, false)
+            return (code.to_string(), Source::Page, false);
+        }
+        match self.total {
+            Some((code, true)) => (code.to_string(), Source::Rows, false),
+            Some((_, false)) => (self.main.clone(), Source::Main, true),
+            None => (self.main.clone(), Source::Main, self.foreign_seen && !self.main_seen),
         }
     }
 
     /// The currency of an amount marked with a bare `$`.
     fn dollar(&self) -> (String, Source, bool) {
-        match (self.declared, self.inherited()) {
+        match (self.declared, self.named.as_slice()) {
             (Some(code), _) if is_dollar(code) => (code.to_string(), Source::Page, false),
-            (_, Some(code)) if is_dollar(code) => (code.to_string(), Source::Rows, false),
+            (_, [code]) if is_dollar(code) => ((*code).to_string(), Source::Rows, false),
             _ => (self.dollar.clone(), Source::Dollar, true),
         }
     }
 
-    fn of(&self, mark: Option<Mark>) -> (String, Source, bool) {
-        match mark {
-            None => self.unmarked(),
-            Some(mark) => match mark.code(self.yuan) {
-                Some(code) => (code.to_string(), Source::Line, false),
-                None => self.dollar(),
-            },
+    /// A row's currency from its own mark, a rejected pair's mark on its row (a guess, rule 2),
+    /// or the page (rule 3).
+    fn of(&self, mark: Option<Mark>, inherited: Option<Mark>) -> (String, Source, bool) {
+        let resolved = |mark: Mark| match mark.code(self.yuan) {
+            Some(code) => (code.to_string(), Source::Line, false),
+            None => self.dollar(),
+        };
+        match (mark, inherited) {
+            (Some(mark), _) => resolved(mark),
+            (None, Some(mark)) => (resolved(mark).0, Source::Rows, true),
+            (None, None) => self.unmarked(),
         }
     }
 }
@@ -180,7 +186,7 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
     let page = Page::read(rows, infos, parsed, options);
     let from = options.exponent;
     for row in &mut parsed.rows {
-        let (code, source, unsure) = page.of(row.mark);
+        let (code, source, unsure) = page.of(row.mark, row.inherited);
         if row.inexact {
             flag_unheld(row);
         }
@@ -188,7 +194,6 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
         let Some(currency) = currency else {
             row.currency = RowCurrency { code: options.currency.clone(), source, unsure };
             row.main_minor = None;
-            row.main_candidate = false;
             continue;
         };
         let amount = rescale_between(row.amount_minor, from, currency.exponent);
@@ -196,7 +201,6 @@ pub(crate) fn settle(parsed: &mut Parse, rows: &[VisualRow], infos: &[Info], opt
         let (Some(amount), false) = (amount, unit.is_some_and(|unit| unit.is_none())) else {
             row.currency = RowCurrency::main(&options.currency);
             row.main_minor = None;
-            row.main_candidate = false;
             flag_unheld(row);
             continue;
         };

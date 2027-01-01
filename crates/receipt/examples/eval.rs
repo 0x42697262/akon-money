@@ -296,7 +296,14 @@ fn main() {
         .unwrap_or_else(|_| fail("AKON_RECEIPT_EVAL_TODAY is YYYY-MM-DD"));
     let labels_text = std::fs::read_to_string(&labels_path).unwrap_or_else(|_| fail("cannot read the labels file"));
     let labels: Value = serde_json::from_str(&labels_text).unwrap_or_else(|_| fail("the labels file is not JSON"));
-    let options = Options { today, exponent: 2, symbol: "₱".into(), currency: "PHP".into(), dollar: "USD".into() };
+    let options = Options {
+        today,
+        exponent: 2,
+        symbol: "₱".into(),
+        currency: "PHP".into(),
+        dollar: "USD".into(),
+        day_rates: Vec::new(),
+    };
     let mut receipts: Vec<&Value> =
         labels["receipts"].as_array().unwrap_or_else(|| fail("the labels have no receipts")).iter().collect();
     receipts.sort_by_key(|receipt| text_of(&receipt["file"]));

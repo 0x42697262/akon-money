@@ -69,6 +69,48 @@ pub const DOLLARS: &[&str] = &["USD", "SGD", "AUD", "HKD", "CAD", "NZD", "TWD"];
 /// from the day's rate before the review drops it (decision 53, rule 3).
 pub const PAIR_RATE_TOLERANCE_PERCENT: u32 = 20;
 
+const DECIMAL_BASE: i128 = 10;
+const PERCENT: i128 = 100;
+
+/// A decimal rate (`58.15`) as a mantissa and its decimals; `None` unless it is digits with at
+/// most one point and above zero.
+fn decimal(text: &str) -> Option<(i128, u32)> {
+    let text = text.trim();
+    let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+    let digits = |part: &str| part.chars().all(|ch| ch.is_ascii_digit());
+    if (whole.is_empty() && fraction.is_empty()) || !digits(whole) || !digits(fraction) {
+        return None;
+    }
+    let mantissa: i128 = format!("{whole}{fraction}").parse().ok()?;
+    let scale = u32::try_from(fraction.len()).ok()?;
+    (mantissa > 0).then_some((mantissa, scale))
+}
+
+/// Whether `main_minor` is within `percent` % of `amount_minor` converted at `rate`, rounded once
+/// half away from zero like the store's conversion: a pair's unmarked side against the day's
+/// rate (decision 53, rule 2).
+pub fn within_percent(
+    amount_minor: i64,
+    from_exponent: u32,
+    main_minor: i64,
+    to_exponent: u32,
+    rate: &str,
+    percent: u32,
+) -> bool {
+    let expected = decimal(rate).and_then(|(mantissa, scale)| {
+        let numerator =
+            i128::from(amount_minor).checked_mul(mantissa)?.checked_mul(DECIMAL_BASE.checked_pow(to_exponent)?)?;
+        let denominator = DECIMAL_BASE.checked_pow(from_exponent.checked_add(scale)?)?;
+        numerator.checked_mul(2)?.checked_add(denominator)?.checked_div(denominator.checked_mul(2)?)
+    });
+    let Some(expected) = expected.filter(|expected| *expected > 0 && amount_minor > 0) else { return false };
+    let gap = i128::from(main_minor).checked_sub(expected).and_then(i128::checked_abs);
+    match (gap.and_then(|gap| gap.checked_mul(PERCENT)), expected.checked_mul(i128::from(percent))) {
+        (Some(gap), Some(allowed)) => gap <= allowed,
+        _ => false,
+    }
+}
+
 /// The currency assumed for a bare `$` when the user has never saved a dollar.
 pub const DEFAULT_DOLLAR: &str = "USD";
 
@@ -468,6 +510,20 @@ mod tests {
         assert_eq!(declared("(RON)"), None, "a code alone in parentheses is a name");
         assert_eq!(declared("DINE IN USD"), None, "a cue word needs a header word");
         assert_eq!(declared("All prices in SGD"), Some("SGD"));
+    }
+
+    #[test]
+    fn a_main_amount_is_plausible_within_the_percent_of_the_converted_amount() {
+        assert!(within_percent(1_549, 2, 89_900, 2, "58.15", 20));
+        assert!(within_percent(1_000, 2, 69_780, 2, "58.15", 20), "58,150 + 20 % = 69,780");
+        assert!(!within_percent(1_000, 2, 69_781, 2, "58.15", 20));
+        assert!(within_percent(1_000, 2, 46_520, 2, "58.15", 20), "58,150 − 20 % = 46,520");
+        assert!(!within_percent(1_000, 2, 46_519, 2, "58.15", 20));
+        assert!(!within_percent(1_200, 2, 1_320, 2, "63.10", 20), "a tax column is not a peso amount");
+        assert!(!within_percent(1_000, 2, 1_250, 2, "58.15", 20));
+        assert!(within_percent(1_200, 0, 44_640, 2, "0.372", 20));
+        assert!(!within_percent(1_000, 2, 58_150, 2, "not a rate", 20));
+        assert!(!within_percent(0, 2, 100, 2, "58.15", 20));
     }
 
     #[test]
