@@ -57,11 +57,15 @@ fun List<TagSuggestion>.payeeSet(): List<TagSuggestion> {
 }
 
 fun List<TagSuggestion>.bestGroup(charge: Boolean): List<TagSuggestion> {
-    payeeSet().takeIf { it.isNotEmpty() }?.let { return it }
+    val set = payeeSet()
     val best = firstOrNull() ?: return emptyList()
     val oneExpense =
         best.reason is TagReason.SameItem || best.reason is TagReason.Similar || best.reason == TagReason.Store
-    return if (charge || !oneExpense) listOf(best) else takeWhile { it.reason == best.reason }
+    return when {
+        set.isNotEmpty() -> set
+        charge || !oneExpense -> listOf(best)
+        else -> takeWhile { it.reason == best.reason }
+    }
 }
 
 fun ScanRowKind.tagKind(confirmation: Boolean): TagRowKind = when (this) {
