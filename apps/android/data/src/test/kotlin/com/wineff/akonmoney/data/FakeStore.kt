@@ -20,11 +20,13 @@ import com.wineff.akonmoney.ffi.DrillDownOut
 import com.wineff.akonmoney.ffi.DrillFilterInput
 import com.wineff.akonmoney.ffi.DrillPartInput
 import com.wineff.akonmoney.ffi.DuplicateQueryInput
+import com.wineff.akonmoney.ffi.ErrorCode
 import com.wineff.akonmoney.ffi.ExpensePageOut
 import com.wineff.akonmoney.ffi.ExpenseQueryInput
 import com.wineff.akonmoney.ffi.ExpenseRecordOut
 import com.wineff.akonmoney.ffi.ExtendedOptionsInput
 import com.wineff.akonmoney.ffi.ExtendedReportOut
+import com.wineff.akonmoney.ffi.FfiException
 import com.wineff.akonmoney.ffi.GroupByInput
 import com.wineff.akonmoney.ffi.ImpulseOptionsInput
 import com.wineff.akonmoney.ffi.ImpulseOut
@@ -92,6 +94,7 @@ open class FakeStore : StoreInterface {
     var usualNext: List<UsualNextOut> = emptyList()
     val usualNextAsked = mutableListOf<Triple<String, String, PayeeTagModeInput>>()
     val usualNextDismissed = mutableListOf<List<String>>()
+    var usualNextFailures = 0
     val rates = mutableMapOf<Triple<String, String, String>, StoredRateOut>()
     var mainCode = "PHP"
 
@@ -178,6 +181,10 @@ open class FakeStore : StoreInterface {
 
     override fun usuallyNext(today: String, zoneId: String, payeeMode: PayeeTagModeInput): List<UsualNextOut> {
         usualNextAsked += Triple(today, zoneId, payeeMode)
+        if (usualNextFailures > 0) {
+            usualNextFailures -= 1
+            throw FfiException.Storage(ErrorCode.StorageFailed, "usually next unreadable")
+        }
         return usualNext
     }
 

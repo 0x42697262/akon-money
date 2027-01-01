@@ -7,8 +7,12 @@ import com.wineff.akonmoney.domain.model.Currency
 import com.wineff.akonmoney.domain.model.UsualNext
 import com.wineff.akonmoney.ffi.PayeeTagModeInput
 import com.wineff.akonmoney.ffi.UsualNextOut
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.time.LocalDate
@@ -76,6 +80,25 @@ class UsuallyNextRepositoryTest {
         assertEquals(
             listOf(listOf("00000000000000ab", "00000000000000cd", "2026-11-15", "Asia/Manila")),
             store.usualNextDismissed,
+        )
+    }
+
+    @Test
+    fun `predictions recover after an error at the next change`() = runTest {
+        val store = FakeStore()
+        store.usualNext = listOf(fee)
+        store.usualNextFailures = 1
+        val repository = UsuallyNextRepositoryImpl(fakeRunner(store, StandardTestDispatcher(testScheduler)))
+        val collected = async { repository.predictions(TODAY).take(2).toList() }
+        advanceUntilIdle()
+
+        repository.dismiss(UsualNext("g", "m", "", 0, Currency("PHP", "₱", 2, true), emptyList(), 0, ""), TODAY)
+
+        assertEquals(
+            listOf(emptyList(), listOf("Fee · InstaPay")),
+            collected.await().map { found ->
+                found.map { it.note }
+            },
         )
     }
 
