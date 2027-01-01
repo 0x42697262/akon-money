@@ -89,7 +89,9 @@ class UsuallyNextRowTest {
             AkonTheme {
                 HistoryContent(
                     state = state,
-                    pagerState = rememberPagerState(initialPage = HistoryPage.Timeline.ordinal) { HistoryPage.entries.size },
+                    pagerState = rememberPagerState(initialPage = HistoryPage.Timeline.ordinal) {
+                        HistoryPage.entries.size
+                    },
                     listState = rememberLazyListState(),
                     actions = HistoryActions(),
                     snackbarHostState = remember { SnackbarHostState() },
