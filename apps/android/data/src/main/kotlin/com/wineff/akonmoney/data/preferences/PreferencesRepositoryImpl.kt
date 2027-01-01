@@ -16,6 +16,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -150,6 +151,9 @@ internal class PreferencesRepositoryImpl(private val runner: CoreRunner) : Prefe
 
     override suspend fun setAddButtonStyle(value: AddButtonStyle) =
         put(PreferenceKeys.ADD_BUTTON_STYLE, PreferenceCodec.encodeAddButtonStyle(value))
+
+    override suspend fun setPayeeTagMode(value: PayeeTagMode) =
+        put(PreferenceKeys.PAYEE_TAG_MODE, PreferenceCodec.encodePayeeTagMode(value))
 
     override suspend fun setRecentColors(colors: List<String>) =
         put(PreferenceKeys.RECENT_COLORS, PreferenceCodec.encodeCodes(colors))

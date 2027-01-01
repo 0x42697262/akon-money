@@ -1,9 +1,15 @@
 package com.wineff.akonmoney.data.tag
 
+import com.wineff.akonmoney.data.core.CoreSession
+import com.wineff.akonmoney.data.preferences.PreferenceCodec
+import com.wineff.akonmoney.data.preferences.PreferenceKeys
+import com.wineff.akonmoney.data.preferences.appStateValues
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.domain.model.TagRowKind
 import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
+import com.wineff.akonmoney.ffi.PayeeTagModeInput
 import com.wineff.akonmoney.ffi.SuggestKindInput
 import com.wineff.akonmoney.ffi.SuggestQueryInput
 import com.wineff.akonmoney.ffi.SuggestReasonOut
@@ -23,12 +29,19 @@ internal fun TagQuery.toInput(): SuggestQueryInput = SuggestQueryInput(
     excludeExpenseId = excludeExpenseId,
 )
 
+internal fun CoreSession.payeeTagMode(): PayeeTagModeInput =
+    when (PreferenceCodec.decodePayeeTagMode(appStateValues()[PreferenceKeys.PAYEE_TAG_MODE])) {
+        PayeeTagMode.UsualTags -> PayeeTagModeInput.USUAL_TAGS
+        PayeeTagMode.MostUsedTag -> PayeeTagModeInput.MOST_USED_TAG
+        PayeeTagMode.MostCommonSet -> PayeeTagModeInput.MOST_COMMON_SET
+    }
+
 internal fun SuggestedTagOut.toDomain(): TagSuggestion? = reason.toDomain()?.let { TagSuggestion(tagId, it) }
 
 private fun SuggestReasonOut.toDomain(): TagReason? = when (this) {
     SuggestReasonOut.TagName -> TagReason.TagName
-    is SuggestReasonOut.LearnedPayee -> TagReason.LearnedPayee(payee, count.toInt())
-    is SuggestReasonOut.LearnedPayeeFee -> TagReason.LearnedPayeeFee(payee, count.toInt())
+    is SuggestReasonOut.LearnedPayee -> TagReason.LearnedPayee(payee, count.toInt(), set)
+    is SuggestReasonOut.LearnedPayeeFee -> TagReason.LearnedPayeeFee(payee, count.toInt(), set)
     is SuggestReasonOut.SameItem -> runCatching { LocalDate.parse(date) }.getOrNull()?.let(TagReason::SameItem)
     is SuggestReasonOut.Similar -> TagReason.Similar(note)
     SuggestReasonOut.Store -> TagReason.Store

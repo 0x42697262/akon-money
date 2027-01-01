@@ -65,6 +65,7 @@ class ReviewRowActions(
     val onTag: (Long) -> Unit = {},
     val onAccept: (Long) -> Unit = {},
     val onDismissSuggestion: (Long) -> Unit = {},
+    val onDismissSuggestedTag: (Long, Long) -> Unit = { _, _ -> },
     val onRemoveTags: (Long) -> Unit = {},
     val onNewTag: (Long) -> Unit = {},
     val onSkip: (Long) -> Unit = {},
@@ -202,6 +203,8 @@ private fun TagLine(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActi
                     modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
                 )
 
+            row.suggested && row.tags.size > 1 -> SuggestedSet(row, selecting, actions)
+
             row.suggested -> SuggestedTags(row, act(actions.onAccept), act(actions.onDismissSuggestion))
 
             else -> {
@@ -241,6 +244,26 @@ private fun SuggestedTags(row: ReviewRowUi, onAccept: () -> Unit, onDismiss: () 
             tag = TestTags.SCAN_REVIEW_DISMISS_PREFIX + row.id,
         )
     }
+}
+
+@Composable
+private fun SuggestedSet(row: ReviewRowUi, selecting: Boolean, actions: ReviewRowActions) {
+    row.tags.forEach { tag ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SuggestedTagChip(
+                tag = tag,
+                onClick = { if (!selecting) actions.onAccept(row.id) },
+                modifier = Modifier.testTag(TestTags.SCAN_REVIEW_TAG_PREFIX + row.id),
+            )
+            ClearButton(
+                description = stringResource(CoreR.string.tag_dismiss_suggested_tag, tag.name),
+                onClick = { if (!selecting) actions.onDismissSuggestedTag(row.id, tag.id) },
+                tag =
+                TestTags.SCAN_REVIEW_DISMISS_TAG_PREFIX + row.id + TestTags.SCAN_REVIEW_DISMISS_TAG_SEPARATOR + tag.id,
+            )
+        }
+    }
+    row.reason?.let { SubtleText(suggestedReasonText(it)) }
 }
 
 @Composable

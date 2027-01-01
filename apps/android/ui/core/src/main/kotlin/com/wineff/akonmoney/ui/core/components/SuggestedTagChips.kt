@@ -118,10 +118,20 @@ fun tagReasonText(reason: TagReason): String = when (reason) {
     TagReason.TagName -> stringResource(R.string.tag_reason_tag_name)
 
     is TagReason.LearnedPayee ->
-        pluralStringResource(R.plurals.tag_reason_learned_payee, reason.count, reason.payee, reason.count)
+        pluralStringResource(
+            if (reason.set) R.plurals.tag_reason_learned_payee_set else R.plurals.tag_reason_learned_payee,
+            reason.count,
+            reason.payee,
+            reason.count,
+        )
 
     is TagReason.LearnedPayeeFee ->
-        pluralStringResource(R.plurals.tag_reason_learned_payee_fee, reason.count, reason.payee, reason.count)
+        pluralStringResource(
+            if (reason.set) R.plurals.tag_reason_learned_payee_fee_set else R.plurals.tag_reason_learned_payee_fee,
+            reason.count,
+            reason.payee,
+            reason.count,
+        )
 
     is TagReason.SameItem ->
         stringResource(

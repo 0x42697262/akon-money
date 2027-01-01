@@ -490,6 +490,17 @@ class ReviewViewModel(
         current.mapRow(id) { it.copy(tagIds = ArrayList(), suggested = false, reason = null, dismissed = true) }
     }
 
+    fun dismissSuggestedTag(id: Long, tagId: Long) = change { current ->
+        current.mapRow(id) { row ->
+            val left = row.tagIds.filterNot { it == tagId }
+            when {
+                !row.suggested -> row
+                left.isEmpty() -> row.copy(tagIds = ArrayList(), suggested = false, reason = null, dismissed = true)
+                else -> row.copy(tagIds = ArrayList(left))
+            }
+        }
+    }
+
     fun removeTags(id: Long) = change { current ->
         current.mapRow(id) { it.copy(tagIds = ArrayList(), suggested = false, reason = null) }
     }

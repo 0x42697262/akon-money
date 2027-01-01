@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -251,6 +252,8 @@ class SettingsViewModel(
     fun setChartSelectMode(value: ChartSelectMode) = launch { preferences.setChartSelectMode(value) }
 
     fun setAddButtonStyle(value: AddButtonStyle) = launch { preferences.setAddButtonStyle(value) }
+
+    fun setPayeeTagMode(value: PayeeTagMode) = launch { preferences.setPayeeTagMode(value) }
 
     fun setBreakdownGroupBy(groupBy: GroupBy) = launch { preferences.setBreakdownGroupBy(groupBy) }
 

@@ -3,6 +3,7 @@ package com.wineff.akonmoney.data.scan
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.data.expense.inputOf
+import com.wineff.akonmoney.data.tag.payeeTagMode
 import com.wineff.akonmoney.data.tag.toDomain
 import com.wineff.akonmoney.data.tag.toInput
 import com.wineff.akonmoney.domain.model.Expense
@@ -49,7 +50,15 @@ internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanReposito
 
     override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> =
         runner.call {
-            store.suggestTags(queries.map { it.toInput() }, storeName, zoneId(), SCAN_SUGGESTIONS.toUInt()).map { row ->
+            store.suggestTags(
+                queries.map {
+                    it.toInput()
+                },
+                storeName,
+                zoneId(),
+                SCAN_SUGGESTIONS.toUInt(),
+                payeeTagMode(),
+            ).map { row ->
                 row.mapNotNull { it.toDomain() }
             }
         }

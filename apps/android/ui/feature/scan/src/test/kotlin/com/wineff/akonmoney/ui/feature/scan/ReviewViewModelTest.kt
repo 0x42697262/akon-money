@@ -239,6 +239,46 @@ class ReviewViewModelTest {
         }
 
     @Test
+    fun `a payee set is suggested whole with one reason, and each of its tags can be dismissed alone`() =
+        runTest(dispatcher) {
+            scans.parse =
+                receipt(listOf(row("Transfer · ZED", 50_000), row("Fee · ZED", 1_500, ScanRowKind.Service)), null)
+                    .copy(storeName = null, confirmation = ScanConfirmation.Transfer, payee = "ZED")
+            val set = TagReason.LearnedPayee("ZED", 7, set = true)
+            val fees = TagReason.LearnedPayeeFee("ZED", 2, set = true)
+            scans.suggestions =
+                mapOf(
+                    "Transfer · ZED" to
+                        listOf(
+                            TagSuggestion(EATING_OUT.id, set),
+                            TagSuggestion(DRINKS.id, set),
+                            TagSuggestion(TAXES.id, TagReason.Similar("ZED")),
+                        ),
+                    "Fee · ZED" to listOf(TagSuggestion(TAXES.id, fees), TagSuggestion(DRINKS.id, fees)),
+                )
+            val viewModel = loaded()
+            val rows = viewModel.state.value.rows
+            assertEquals(listOf(listOf(EATING_OUT, DRINKS), listOf(TAXES, DRINKS)), rows.map { it.tags })
+            assertEquals(listOf(set, fees), rows.map { it.reason })
+            assertTrue(rows.all { it.suggested })
+
+            viewModel.dismissSuggestedTag(rows[0].id, EATING_OUT.id)
+            advanceUntilIdle()
+            val left = viewModel.state.value.rows[0]
+            assertEquals(listOf(DRINKS) to true, left.tags to left.suggested)
+            assertEquals(set, left.reason)
+            viewModel.dismissSuggestedTag(rows[0].id, DRINKS.id)
+            advanceUntilIdle()
+            val none = viewModel.state.value.rows[0]
+            assertTrue(none.tags.isEmpty() && !none.suggested && none.reason == null)
+            viewModel.setSuggestTags(false)
+            viewModel.setSuggestTags(true)
+            advanceUntilIdle()
+            assertTrue(viewModel.state.value.rows[0].tags.isEmpty(), "a dismissed set never comes back")
+            assertEquals(listOf(TAXES, DRINKS), viewModel.state.value.rows[1].tags)
+        }
+
+    @Test
     fun `a fee row shows one suggested tag even when several tags are named for fees`() = runTest(dispatcher) {
         scans.parse =
             receipt(listOf(row("Transfer · ANA", 50_000), row("Fee · ANA", 1_500, ScanRowKind.Service)), null)

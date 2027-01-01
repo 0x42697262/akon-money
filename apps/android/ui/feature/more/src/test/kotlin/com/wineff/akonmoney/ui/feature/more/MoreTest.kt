@@ -25,6 +25,7 @@ import com.wineff.akonmoney.domain.preferences.Income
 import com.wineff.akonmoney.domain.preferences.InsightsPeriod
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -193,6 +194,8 @@ private class FixedPreferences(private val value: Preferences) : PreferencesRepo
     override suspend fun setChartSelectMode(value: ChartSelectMode) = Unit
 
     override suspend fun setAddButtonStyle(value: AddButtonStyle) = Unit
+
+    override suspend fun setPayeeTagMode(value: PayeeTagMode) = Unit
 
     override suspend fun setBreakdownGroupBy(groupBy: GroupBy) = Unit
 

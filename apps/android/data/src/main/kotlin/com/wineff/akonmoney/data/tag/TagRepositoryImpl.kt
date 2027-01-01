@@ -19,7 +19,7 @@ internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository
     override fun usage(): Flow<Map<Long, Long>> = runner.observe { store.tagUsage().associate { it.tagId to it.uses } }
 
     override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = runner.call {
-        store.suggestTags(listOf(query.toInput()), null, zoneId(), limit.coerceAtLeast(0).toUInt())
+        store.suggestTags(listOf(query.toInput()), null, zoneId(), limit.coerceAtLeast(0).toUInt(), payeeTagMode())
             .firstOrNull()
             .orEmpty()
             .mapNotNull { it.toDomain() }

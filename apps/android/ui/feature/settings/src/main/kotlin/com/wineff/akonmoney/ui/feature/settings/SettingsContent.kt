@@ -21,6 +21,7 @@ import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.HistoryPage
 import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
 import com.wineff.akonmoney.domain.preferences.WeekStart
@@ -240,6 +241,20 @@ internal fun addButtonSummaries(): Map<AddButtonStyle, String> = mapOf(
 )
 
 @Composable
+internal fun payeeTagEntries(): Map<PayeeTagMode, String> = mapOf(
+    PayeeTagMode.UsualTags to stringResource(R.string.settings_payee_tags_usual),
+    PayeeTagMode.MostUsedTag to stringResource(R.string.settings_payee_tags_most_used),
+    PayeeTagMode.MostCommonSet to stringResource(R.string.settings_payee_tags_common_set),
+)
+
+@Composable
+internal fun payeeTagSummaries(): Map<PayeeTagMode, String> = mapOf(
+    PayeeTagMode.UsualTags to stringResource(R.string.settings_payee_tags_usual_summary),
+    PayeeTagMode.MostUsedTag to stringResource(R.string.settings_payee_tags_most_used_summary),
+    PayeeTagMode.MostCommonSet to stringResource(R.string.settings_payee_tags_common_set_summary),
+)
+
+@Composable
 private fun swipeDeletePreference(value: SwipeDelete, onChange: (SwipeDelete) -> Unit) =
     Preference.PreferenceItem.ListPreference(
         title = stringResource(R.string.settings_swipe_delete),
@@ -435,6 +450,13 @@ fun TagsSettingsContent(state: SettingsState, actions: SettingsActions) {
                         prefs.mostUsedTagCount,
                         prefs.mostUsedTagCount,
                     ),
+            ),
+            Preference.PreferenceItem.ListPreference(
+                title = stringResource(R.string.settings_payee_tags),
+                value = prefs.payeeTagMode,
+                entries = payeeTagEntries(),
+                entrySummaries = payeeTagSummaries(),
+                onValueChange = actions.onPayeeTagMode,
             ),
         )
     SettingsPage(stringResource(R.string.settings_tags), actions.onBack, items)

@@ -226,6 +226,32 @@ internal fun suggestionState(accepted: Boolean = false) = ReviewState(
     ),
 )
 
+private val RENT = Tag(23, "Rent", "#8E6E53", "Bills", false)
+private val FAMILY = Tag(24, "Family", "#AF52DE", "Giving", false)
+internal val SET_TAGS = listOf(RENT, FAMILY)
+private const val SET_PAYEE = "Zed Cruz"
+private const val SET_USES = 7
+
+internal fun setSuggestionState() = ReviewState(
+    load = ReviewLoad.Content,
+    requestKey = "scan-5",
+    today = TODAY,
+    headerDate = RECEIPT_DATE,
+    savedCount = 1,
+    sumText = "₱9,000.00",
+    rows =
+    listOf(
+        uiRow(
+            1,
+            "Transfer · $SET_PAYEE",
+            "₱9,000.00",
+            tags = SET_TAGS,
+            suggested = true,
+            reason = TagReason.LearnedPayee(SET_PAYEE, SET_USES, set = true),
+        ),
+    ),
+)
+
 internal fun newTagState() = ReviewState(
     load = ReviewLoad.Content,
     requestKey = "scan-4",
@@ -264,6 +290,17 @@ class ScanScreenshotTest {
     @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
     fun reviewSuggestedLargeText() = capture("review-suggested-200") {
         ReviewContent(suggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT_SCALE, qualifiers = LARGE_TEXT_QUALIFIERS)
+    fun reviewSuggestedSetLargeText() = capture("review-suggested-set-200") {
+        ReviewContent(setSuggestionState(), ReviewActions(), SnackbarHostState())
+    }
+
+    @Test
+    fun reviewSuggestedSet() = capture("review-suggested-set") {
+        ReviewContent(setSuggestionState(), ReviewActions(), SnackbarHostState())
     }
 
     @Test

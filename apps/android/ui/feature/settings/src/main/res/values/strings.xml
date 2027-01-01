@@ -89,6 +89,13 @@
 
     <string name="settings_editable_ids">Editable tag IDs</string>
     <string name="settings_editable_ids_summary">Show the ID field in the tag editor</string>
+    <string name="settings_payee_tags">Suggested tags from a payee</string>
+    <string name="settings_payee_tags_usual">Usual tags</string>
+    <string name="settings_payee_tags_most_used">Most used tag only</string>
+    <string name="settings_payee_tags_common_set">Most common combination</string>
+    <string name="settings_payee_tags_usual_summary">Every tag on more than half of the last 20 expenses</string>
+    <string name="settings_payee_tags_most_used_summary">One tag: the one used most for that payee</string>
+    <string name="settings_payee_tags_common_set_summary">The exact set of tags used most often</string>
     <string name="settings_most_used">Most-used tags in the Add sheet</string>
     <plurals name="settings_most_used_entry">
         <item quantity="one">%d tag</item>

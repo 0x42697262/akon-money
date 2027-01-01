@@ -8,16 +8,20 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.theme.AkonTheme
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewActions
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewContent
+import com.wineff.akonmoney.ui.feature.scan.review.ReviewRowActions
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 
 private val MinTouchTarget = 48.dp
 
@@ -40,5 +44,34 @@ class ReviewTouchTargetTest {
                 .assertWidthIsAtLeast(MinTouchTarget)
                 .assertHeightIsAtLeast(MinTouchTarget)
         }
+    }
+
+    @Test
+    fun `each tag of a suggested set has its own cross, at least 48 dp to touch`() {
+        val dismissed = mutableListOf<Pair<Long, Long>>()
+        composeRule.setContent {
+            AkonTheme {
+                ReviewContent(
+                    setSuggestionState(),
+                    ReviewActions(
+                        row = ReviewRowActions(onDismissSuggestedTag = { row, tag ->
+                            dismissed += row to tag
+                        }),
+                    ),
+                    SnackbarHostState(),
+                )
+            }
+        }
+        composeRule.onNodeWithText("Suggested · you used these for Zed Cruz (7 times)").assertExists()
+        for (tag in SET_TAGS) {
+            composeRule
+                .onNodeWithTag(
+                    TestTags.SCAN_REVIEW_DISMISS_TAG_PREFIX + 1L + TestTags.SCAN_REVIEW_DISMISS_TAG_SEPARATOR + tag.id,
+                )
+                .assertWidthIsAtLeast(MinTouchTarget)
+                .assertHeightIsAtLeast(MinTouchTarget)
+                .performClick()
+        }
+        assertEquals(SET_TAGS.map { 1L to it.id }, dismissed)
     }
 }

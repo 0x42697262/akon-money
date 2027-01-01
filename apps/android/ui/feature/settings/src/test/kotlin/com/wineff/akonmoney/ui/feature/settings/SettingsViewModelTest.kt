@@ -13,6 +13,7 @@ import com.wineff.akonmoney.domain.preferences.HomePage
 import com.wineff.akonmoney.domain.preferences.ImpulseSettings
 import com.wineff.akonmoney.domain.preferences.MomentumSettings
 import com.wineff.akonmoney.domain.preferences.MonthlyTotalsRange
+import com.wineff.akonmoney.domain.preferences.PayeeTagMode
 import com.wineff.akonmoney.domain.preferences.Preferences
 import com.wineff.akonmoney.domain.preferences.RepeatLabel
 import com.wineff.akonmoney.domain.preferences.RowStyle
@@ -206,6 +207,15 @@ class SettingsViewModelTest {
         viewModel.setAddButtonStyle(AddButtonStyle.SpeedDial)
         advanceUntilIdle()
         assertEquals(AddButtonStyle.SpeedDial, viewModel.state.value.preferences.addButtonStyle)
+    }
+
+    @Test
+    fun `tags writes what a payee's history suggests`() = runTest(dispatcher) {
+        val viewModel = started()
+        assertEquals(PayeeTagMode.UsualTags, viewModel.state.value.preferences.payeeTagMode)
+        viewModel.setPayeeTagMode(PayeeTagMode.MostCommonSet)
+        advanceUntilIdle()
+        assertEquals(PayeeTagMode.MostCommonSet, viewModel.state.value.preferences.payeeTagMode)
     }
 
     @Test
