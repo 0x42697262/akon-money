@@ -72,7 +72,7 @@ const PLURAL_IES: &str = "ies";
 const SINGULAR_Y: &str = "y";
 const UTC_OFFSET_MINUTES: i32 = 0;
 
-fn is_generic(token: &str) -> bool {
+pub(crate) fn is_generic(token: &str) -> bool {
     GENERIC_WORDS.contains(&token)
 }
 
@@ -159,7 +159,7 @@ pub struct TagIndex {
 }
 
 /// When an expense happened, for "latest": its instant, or midnight UTC of its bare date.
-fn recency(spent_at: &str) -> i64 {
+pub(crate) fn recency(spent_at: &str) -> i64 {
     let instant = DateTime::parse_from_rfc3339(spent_at.trim()).ok().map(|moment| moment.timestamp());
     let dated = || {
         let utc = DeviceZone::from_offset_minutes(UTC_OFFSET_MINUTES)?;
@@ -348,7 +348,8 @@ impl TagIndex {
             None => from_note(),
         };
         let Some((payee, memory)) = found else { return 0 };
-        let entries: Vec<(usize, &Entry)> = self.live(memory, out.exclude).collect();
+        let entries: Vec<(usize, &[i64])> =
+            self.live(memory, out.exclude).map(|(position, entry)| (position, entry.tag_ids.as_slice())).collect();
         let ranking = ranked_counts(entries.iter().copied());
         let (tags, count, set) = match mode {
             PayeeTagMode::MostUsedTag => {
@@ -490,10 +491,10 @@ fn learned_reason(charge: bool, payee: &str, count: u32, set: bool) -> SuggestRe
 
 /// The tags of some entries (latest first) with their counts and latest positions, most used
 /// first, the latest first on a tie, then the tag id (the 0.12.0 rule).
-fn ranked_counts<'a>(entries: impl Iterator<Item = (usize, &'a Entry)>) -> Vec<(i64, u32, usize)> {
+fn ranked_counts<'a>(entries: impl Iterator<Item = (usize, &'a [i64])>) -> Vec<(i64, u32, usize)> {
     let mut counts = Vec::new();
-    for (position, entry) in entries {
-        for tag_id in &entry.tag_ids {
+    for (position, tag_ids) in entries {
+        for tag_id in tag_ids {
             bump(&mut counts, *tag_id, position);
         }
     }
@@ -510,8 +511,8 @@ fn grouped(tags: Vec<i64>, count: u32) -> (Vec<i64>, u32, bool) {
 /// Every tag on more than half of the last [`USUAL_WINDOW`] entries, at most [`USUAL_MAX`], most
 /// used first, then the latest; none: the one most used tag of the whole history. A set's count is
 /// its least used tag's count in the window: each tag was used at least that often, never 0.
-fn usual_tags(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
-    let window: Vec<(usize, &Entry)> = entries.iter().take(USUAL_WINDOW).copied().collect();
+fn usual_tags(entries: &[(usize, &[i64])], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
+    let window: Vec<(usize, &[i64])> = entries.iter().take(USUAL_WINDOW).copied().collect();
     let total = window.len();
     let usual: Vec<(i64, u32, usize)> = ranked_counts(window.iter().copied())
         .into_iter()
@@ -530,10 +531,10 @@ fn usual_tags(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Ve
 }
 
 /// The exact tag set used most often, the latest on a tie; its tags in the payee's ranking order.
-fn most_common_set(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
+fn most_common_set(entries: &[(usize, &[i64])], ranking: &[(i64, u32, usize)]) -> (Vec<i64>, u32, bool) {
     let mut sets: Vec<(Vec<i64>, u32)> = Vec::new();
-    for (_, entry) in entries {
-        let mut key = entry.tag_ids.clone();
+    for (_, tag_ids) in entries {
+        let mut key = tag_ids.to_vec();
         key.sort_unstable();
         key.dedup();
         match sets.iter_mut().find(|(known, _)| *known == key) {
@@ -551,6 +552,18 @@ fn most_common_set(entries: &[(usize, &Entry)], ranking: &[(i64, u32, usize)]) -
     };
     let tags: Vec<i64> = ranking.iter().map(|(tag, _, _)| *tag).filter(|tag| best.contains(tag)).collect();
     grouped(tags, count)
+}
+
+/// The tag set one item's history suggests in `mode` (decision 50, reused by "Usually next",
+/// decision 58): `entries` are its tagged saves, latest first, each with its recency rank. "Most
+/// used tag only" gives the one most used tag.
+pub(crate) fn usual_set(entries: &[(usize, &[i64])], mode: PayeeTagMode) -> Vec<i64> {
+    let ranking = ranked_counts(entries.iter().copied());
+    match mode {
+        PayeeTagMode::MostUsedTag => ranking.first().map(|(tag, _, _)| vec![*tag]).unwrap_or_default(),
+        PayeeTagMode::UsualTags => usual_tags(entries, &ranking).0,
+        PayeeTagMode::MostCommonSet => most_common_set(entries, &ranking).0,
+    }
 }
 
 /// At most `limit` of a query's tags, but never part of a leading payee set (decision 50).
@@ -639,7 +652,7 @@ impl Ranked {
 
 /// What changed the expenses and tags: the index is current while it stays the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Stamp {
+pub(crate) struct Stamp {
     /// This connection's writes to `expenses`, `expense_tags` and `tags`, counted by TEMP
     /// triggers (connection-only: not in the file, a backup or sync).
     writes: i64,
@@ -683,7 +696,7 @@ fn ensure_stamp(conn: &Connection) -> Result<bool, StoreError> {
 }
 
 /// The current stamp, or `None` when the counter had to be (re)created (the index is stale).
-fn stamp(conn: &Connection) -> Result<Option<Stamp>, StoreError> {
+pub(crate) fn stamp(conn: &Connection) -> Result<Option<Stamp>, StoreError> {
     let created = ensure_stamp(conn)?;
     let writes: i64 =
         conn.query_row(&format!("SELECT coalesce(max(writes), 0) FROM {STAMP_TABLE}"), [], |row| row.get(0))?;
