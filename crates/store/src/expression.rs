@@ -249,6 +249,27 @@ fn decimal_text(value: i128, decimals: u32) -> Option<String> {
     Some(if fraction.is_empty() { whole.to_string() } else { format!("{whole}.{fraction}") })
 }
 
+/// Whether `main_minor` is within `percent` % of `amount_minor` converted at `rate` (the same
+/// rounding as [`convert`]): a scanned pair's main side against the day's rate (decision 53).
+pub fn within_percent(
+    amount_minor: u64,
+    from_exponent: u32,
+    main_minor: u64,
+    to_exponent: u32,
+    rate: &str,
+    percent: u32,
+) -> bool {
+    let Ok(expected) = convert(amount_minor, from_exponent, rate, to_exponent) else { return false };
+    let gap = i128::from(main_minor).checked_sub(i128::from(expected)).map(i128::unsigned_abs);
+    let allowed = u128::from(expected).checked_mul(u128::from(percent));
+    match (gap.and_then(|gap| gap.checked_mul(PERCENT)), allowed) {
+        (Some(gap), Some(allowed)) => gap <= allowed,
+        _ => false,
+    }
+}
+
+const PERCENT: u128 = 100;
+
 pub fn evaluate_amount(expression: &str, exponent: u32) -> Result<u64, StoreError> {
     let minor = evaluate_minor(expression, exponent)?;
     if minor <= 0 {
@@ -278,7 +299,21 @@ fn evaluate_minor(expression: &str, exponent: u32) -> Result<i128, StoreError> {
 #[cfg(test)]
 mod tests {
     use crate::error::{ErrorCode, StoreError};
-    use crate::expression::{convert, evaluate_amount, evaluate_limit, exact_rate};
+    use crate::expression::{convert, evaluate_amount, evaluate_limit, exact_rate, within_percent};
+
+    #[test]
+    fn a_main_amount_is_plausible_within_the_percent_of_the_converted_amount() {
+        assert!(within_percent(1_549, 2, 89_900, 2, "58.15", 20));
+        assert!(within_percent(1_000, 2, 69_780, 2, "58.15", 20), "58,150 + 20 % = 69,780");
+        assert!(!within_percent(1_000, 2, 69_781, 2, "58.15", 20));
+        assert!(within_percent(1_000, 2, 46_520, 2, "58.15", 20), "58,150 − 20 % = 46,520");
+        assert!(!within_percent(1_000, 2, 46_519, 2, "58.15", 20));
+        assert!(!within_percent(1_200, 2, 1_320, 2, "63.10", 20), "a tax column is not a peso amount");
+        assert!(!within_percent(1_000, 2, 1_250, 2, "58.15", 20));
+        assert!(within_percent(1_200, 0, 44_640, 2, "0.372", 20));
+        assert!(!within_percent(1_000, 2, 58_150, 2, "not a rate", 20));
+        assert!(!within_percent(0, 2, 100, 2, "58.15", 20));
+    }
 
     #[test]
     fn an_exact_rate_converts_the_amount_to_the_printed_main_amount() {
