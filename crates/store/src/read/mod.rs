@@ -12,3 +12,4 @@ pub mod recurring;
 pub mod saved_scenarios;
 pub mod tag_suggestions;
 pub mod tags;
+pub mod usually_next;
