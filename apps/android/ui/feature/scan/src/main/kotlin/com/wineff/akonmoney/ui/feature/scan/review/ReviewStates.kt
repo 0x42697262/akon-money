@@ -115,7 +115,7 @@ internal object ReviewStates {
         val mainMinor = inputs.derived.mains[row.id]
         val mainText = mainMinor?.let { money(it, currencyOf(inputs.currencies, main)) }
         return when {
-            mainText != null && row.mainAmountMinor != null -> RowConversion.Exact(mainText)
+            mainText != null && row.mainAmountMinor != null && !row.candidate -> RowConversion.Exact(mainText)
 
             mainText != null ->
                 RowConversion.AtRate(

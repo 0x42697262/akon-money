@@ -25,7 +25,7 @@ internal class ReviewRates(
     val rates: StateFlow<Map<RateKey, ExchangeRate?>> = known.asStateFlow()
 
     fun keys(current: SavedReview): Set<RateKey> = current.rows
-        .filter { it.currencyCode != current.mainCurrency && it.exactRate == null && it.exchangeRate == null }
+        .filter { it.currencyCode != current.mainCurrency && it.exactOf() == null && it.exchangeRate == null }
         .map { RateKey(it.currencyCode, it.date ?: today()) }
         .toSet()
 
@@ -44,13 +44,28 @@ internal class ReviewRates(
         val date = row.date ?: today()
         return when {
             row.currencyCode == current.mainCurrency -> null
-            row.exactRate != null -> ExchangeRate(row.exactRate, RateOrigin.Manual, date)
+            row.exactOf() != null -> ExchangeRate(row.exactOf().orEmpty(), RateOrigin.Manual, date)
             else -> row.exchangeRate ?: rates[RateKey(row.currencyCode, date)]
         }
     }
 
-    fun amountOf(current: SavedReview, row: SavedRow, rates: Map<RateKey, ExchangeRate?>) =
-        ScanAmount(row.amountMinor, row.currencyCode, rateOf(current, row, rates)?.rate, row.mainAmountMinor)
+    fun amountOf(current: SavedReview, row: SavedRow, rates: Map<RateKey, ExchangeRate?>) = ScanAmount(
+        row.amountMinor,
+        row.currencyCode,
+        rateOf(current, row, rates)?.rate,
+        row.mainAmountMinor.takeIf { !row.candidate },
+    )
+
+    suspend fun verdicts(
+        current: SavedReview,
+        plausible: suspend (SavedRow, Long, String) -> Boolean,
+    ): Map<Long, Boolean> = current.rows
+        .filter { it.candidate && RateKey(it.currencyCode, it.date ?: today()) in known.value }
+        .associate { row ->
+            val rate = known.value[RateKey(row.currencyCode, row.date ?: today())]
+            val main = row.mainAmountMinor
+            row.id to (rate != null && main != null && plausible(row, main, rate.rate))
+        }
 
     suspend fun forSave(current: SavedReview, row: SavedRow, date: LocalDate): ExchangeRate? {
         if (row.currencyCode == current.mainCurrency) return null
@@ -59,3 +74,5 @@ internal class ReviewRates(
         return found ?: throw DomainError.Validation(ErrorCode.RateRequired(row.currencyCode), row.currencyCode)
     }
 }
+
+internal fun SavedRow.exactOf(): String? = exactRate.takeIf { !candidate }

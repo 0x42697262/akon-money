@@ -157,10 +157,44 @@ class ReviewCurrencyTest {
     }
 
     @Test
-    fun `the exact rate itself back from edit expense keeps the exact main amount`() = runTest(dispatcher) {
-        val viewModel = loaded(netflixExact())
-        editedInEditExpense(viewModel, { it }, 1_549, NETFLIX_EXACT)
+    fun `a note-only edit keeps the exact main amount although the editor returns the day's rate`() =
+        runTest(dispatcher) {
+            val viewModel = loaded(netflixExact())
+            val dayRate = ExchangeRate("58.15", RateOrigin.Ecb, RECEIPT_DATE)
+            editedInEditExpense(viewModel, { it.copy(note = "Netflix family") }, 1_549, dayRate)
+            assertEquals(RowConversion.Exact("₱899.00"), viewModel.state.value.rows.single().conversion)
+            viewModel.save()
+            advanceUntilIdle()
+            assertEquals(NETFLIX_EXACT, scans.saved.single().single().rate)
+        }
+
+    @Test
+    fun `an unmarked main side is kept as exact when the day's rate agrees`() = runTest(dispatcher) {
+        val candidate = netflixExact().single().copy(mainAmountCandidate = true)
+        val viewModel = loaded(listOf(candidate))
         assertEquals(RowConversion.Exact("₱899.00"), viewModel.state.value.rows.single().conversion)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(NETFLIX_EXACT, scans.saved.single().single().rate)
+    }
+
+    @Test
+    fun `an unmarked main side the day's rate contradicts is dropped`() = runTest(dispatcher) {
+        val pasta = foreign("Pasta", 1_200, "EUR", main = 1_320, exactRate = "1.1").copy(mainAmountCandidate = true)
+        val viewModel = loaded(listOf(pasta))
+        assertEquals(RowConversion.AtRate("₱757.20", RECEIPT_DATE), viewModel.state.value.rows.single().conversion)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(ExchangeRate("63.10", RateOrigin.Ecb, RECEIPT_DATE), scans.saved.single().single().rate)
+    }
+
+    @Test
+    fun `an unmarked main side without any rate to check it is dropped`() = runTest(dispatcher) {
+        currency.rates = emptyMap()
+        val pasta = foreign("Pasta", 1_200, "EUR", main = 1_320, exactRate = "1.1").copy(mainAmountCandidate = true)
+        val viewModel = loaded(listOf(pasta))
+        assertEquals(RowConversion.NoRate("EUR"), viewModel.state.value.rows.single().conversion)
+        assertNull(viewModel.state.value.mainTotalText)
     }
 
     @Test

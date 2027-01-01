@@ -177,6 +177,21 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
 
     override fun dollarCodes(): List<String> = listOf("USD", "SGD", "AUD", "HKD", "CAD")
 
+    override suspend fun mainAmountPlausible(
+        amountMinor: Long,
+        currencyCode: String,
+        mainMinor: Long,
+        mainCode: String,
+        rate: String,
+    ): Boolean {
+        val exponent = ALL_CURRENCIES.first { it.code == currencyCode }.exponent
+        val expected =
+            java.math.BigDecimal(amountMinor).movePointLeft(exponent).multiply(java.math.BigDecimal(rate))
+                .movePointRight(PHP.exponent)
+        val gap = (java.math.BigDecimal(mainMinor) - expected).abs()
+        return gap <= expected.multiply(java.math.BigDecimal(TOLERANCE)).movePointLeft(2)
+    }
+
     override suspend fun recentCurrencies(): List<String> = recent
 
     override suspend fun saveAll(drafts: List<ExpenseDraft>): List<Expense> {
@@ -194,6 +209,7 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
     companion object {
         const val MAX = 64
         const val MAX_SHARED = 59
+        const val TOLERANCE = 20
     }
 }
 
