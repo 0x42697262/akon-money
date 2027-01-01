@@ -11,6 +11,8 @@ import com.wineff.akonmoney.domain.model.ExpenseQuery
 import com.wineff.akonmoney.domain.model.Page
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -112,6 +114,8 @@ private class CountingUndated(count: Int = 0) : DateRepairRepository {
 private fun undated(id: Long) = UndatedExpense(id, "₱1.00", Currency("PHP", "₱", 2, true), "", "+12026-07-08", listOf())
 
 private class FixedTags(private val all: List<Tag>) : TagRepository {
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
+
     override fun tags(): Flow<List<Tag>> = flowOf(all)
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(all.take(limit))

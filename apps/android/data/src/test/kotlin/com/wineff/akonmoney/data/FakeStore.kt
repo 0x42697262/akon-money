@@ -45,9 +45,10 @@ import com.wineff.akonmoney.ffi.SavedWhatIfRecord
 import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
+import com.wineff.akonmoney.ffi.SuggestQueryInput
+import com.wineff.akonmoney.ffi.SuggestedTagOut
 import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
-import com.wineff.akonmoney.ffi.TagSuggestionOut
 import com.wineff.akonmoney.ffi.TagUsageOut
 import com.wineff.akonmoney.ffi.UndatedExpenseOut
 import com.wineff.akonmoney.ffi.WhatIfBaselineRecord
@@ -158,7 +159,12 @@ open class FakeStore : StoreInterface {
     override fun saveExpenseDrafts(drafts: List<NewExpenseInput>, zoneId: String): List<ExpenseRecordOut> =
         unsupported()
 
-    override fun suggestTags(rows: List<String>, sharedNote: String?): List<TagSuggestionOut?> = unsupported()
+    override fun suggestTags(
+        queries: List<SuggestQueryInput>,
+        storeName: String?,
+        zoneId: String,
+        limit: UInt,
+    ): List<List<SuggestedTagOut>> = unsupported()
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =
         unsupported()

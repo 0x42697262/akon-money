@@ -20,6 +20,8 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -115,6 +117,8 @@ interface TagRepository {
     fun mostUsed(limit: Int): Flow<List<Tag>>
 
     fun usage(): Flow<Map<Long, Long>>
+
+    suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion>
 
     suspend fun renameCategory(from: String, to: String): Int
 

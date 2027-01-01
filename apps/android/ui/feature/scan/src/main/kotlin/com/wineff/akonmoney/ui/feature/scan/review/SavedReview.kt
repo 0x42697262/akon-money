@@ -6,6 +6,8 @@ import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.bestGroup
 import com.wineff.akonmoney.domain.scan.ScanResult
 import java.io.Serializable
 import java.time.LocalDate
@@ -30,6 +32,9 @@ data class SavedRow(
     val rateSource: RateOrigin? = null,
     val rateDate: LocalDate? = null,
     val duplicate: DuplicateChoice = DuplicateChoice.Open,
+    val reason: TagReason? = null,
+    val payee: String? = null,
+    val dismissed: Boolean = false,
 ) : Serializable {
     val saved: Boolean get() = included && duplicate != DuplicateChoice.Skipped
 
@@ -70,7 +75,7 @@ data class SavedReview(
     val rows: ArrayList<SavedRow>,
     val lines: ArrayList<SavedLine>,
     val nextId: Long,
-    val genericNotes: Boolean = false,
+    val confirmation: Boolean = false,
 ) : Serializable {
     fun withRows(next: List<SavedRow>): SavedReview = copy(rows = ArrayList(next))
 
@@ -86,7 +91,7 @@ data class SavedReview(
             val parse = result.parse
             val rows =
                 parse.rows.mapIndexed { index, row ->
-                    val suggestion = result.suggestions.getOrNull(index)
+                    val best = result.suggestions.getOrNull(index).orEmpty().bestGroup()
                     SavedRow(
                         id = index.toLong() + 1,
                         kind = row.kind,
@@ -96,10 +101,12 @@ data class SavedReview(
                         currencyCode = parse.currencyCode,
                         date = row.date,
                         time = if (row.date != null && row.date == parse.date) parse.time else null,
-                        tagIds = ArrayList(suggestion?.tagIds.orEmpty()),
-                        suggested = suggestion != null && suggestion.tagIds.isNotEmpty(),
+                        tagIds = ArrayList(best.map { it.tagId }),
+                        suggested = best.isNotEmpty(),
                         included = row.included,
                         flags = ArrayList(row.flags),
+                        reason = best.firstOrNull()?.reason,
+                        payee = parse.payee.takeIf { parse.confirmation != null },
                     )
                 }
             val store = parse.storeName?.trim().orEmpty()
@@ -118,7 +125,7 @@ data class SavedReview(
                 rows = ArrayList(rows),
                 lines = ArrayList(parse.lines.map { SavedLine(it.label, it.amountMinor, it.reason) }),
                 nextId = rows.size.toLong() + 1,
-                genericNotes = parse.confirmation != null,
+                confirmation = parse.confirmation != null,
             )
         }
     }

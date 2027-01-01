@@ -3,6 +3,8 @@ package com.wineff.akonmoney.data.scan
 import com.wineff.akonmoney.data.core.CoreRunner
 import com.wineff.akonmoney.data.core.toDomain
 import com.wineff.akonmoney.data.expense.inputOf
+import com.wineff.akonmoney.data.tag.toDomain
+import com.wineff.akonmoney.data.tag.toInput
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrPage
@@ -19,10 +21,10 @@ import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
-import com.wineff.akonmoney.domain.model.ScanTagMatch
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.ScanVat
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.ffi.DuplicateQueryInput
 import com.wineff.akonmoney.ffi.OcrLineInput
@@ -45,10 +47,10 @@ internal class ScanRepositoryImpl(private val runner: CoreRunner) : ScanReposito
 
     override fun sharedNoteMaxChars(): Int = sharedMax
 
-    override suspend fun suggestTags(rowNotes: List<String>, sharedNote: String?): List<ScanTagSuggestion?> =
+    override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> =
         runner.call {
-            store.suggestTags(rowNotes, sharedNote).map { found ->
-                found?.let { ScanTagSuggestion(it.tagIds, sameNamed<ScanTagMatch>(it.matched)) }
+            store.suggestTags(queries.map { it.toInput() }, storeName, zoneId(), SCAN_SUGGESTIONS.toUInt()).map { row ->
+                row.mapNotNull { it.toDomain() }
             }
         }
 
@@ -118,11 +120,13 @@ internal fun ReceiptParseOut.toDomain(): ScanParse = ScanParse(
     lines = lines.map { ScanLine(it.label, it.amountMinor, sameNamed<ScanLineReason>(it.reason)) },
     problems = problems.map { sameNamed<ScanProblem>(it) },
     confirmation = confirmation?.let { sameNamed<ScanConfirmation>(it) },
+    payee = payee?.takeIf { it.isNotBlank() },
 )
 
 private fun dateOrNull(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
 
 private const val WORD_SEPARATOR = '_'
+private const val SCAN_SUGGESTIONS = 8
 
 internal inline fun <reified T : Enum<T>> sameNamed(value: Enum<*>): T = enumValueOf<T>(
     value.name.split(WORD_SEPARATOR).joinToString("") { word ->

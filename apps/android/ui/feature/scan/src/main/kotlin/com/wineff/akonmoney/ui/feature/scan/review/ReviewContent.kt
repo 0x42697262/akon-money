@@ -280,7 +280,6 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
         state.problems.forEach { problem ->
             Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
         }
-        Banner(AkonIcons.Info, stringResource(historyInfo(state)))
     }
 }
 
@@ -424,13 +423,6 @@ private val REASON_TEXTS: Map<ScanLineReason, Int> =
     )
 
 internal fun reasonText(reason: ScanLineReason): Int = REASON_TEXTS.getValue(reason)
-
-private fun historyInfo(state: ReviewState): Int = when {
-    state.genericNotes && state.suggestTags -> R.string.review_history_info_generic
-    state.genericNotes -> R.string.review_history_info_generic_no_tags
-    state.suggestTags -> R.string.review_history_info
-    else -> R.string.review_history_info_no_tags
-}
 
 @Composable
 private fun SaveBar(state: ReviewState, actions: ReviewActions) {

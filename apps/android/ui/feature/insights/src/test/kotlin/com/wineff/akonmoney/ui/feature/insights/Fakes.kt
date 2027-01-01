@@ -12,6 +12,8 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
 import com.wineff.akonmoney.domain.preferences.EmptyNoteMode
@@ -154,6 +156,8 @@ class FakeReportRepository(
 }
 
 class FakeTagRepository(initial: List<Tag> = SAMPLE_TAGS) : TagRepository {
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
+
     val items = MutableStateFlow(initial)
     val failure = FailureSwitch(failing = false)
 

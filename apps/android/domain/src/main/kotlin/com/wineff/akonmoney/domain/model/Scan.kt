@@ -87,13 +87,10 @@ data class ScanParse(
     val lines: List<ScanLine>,
     val problems: List<ScanProblem>,
     val confirmation: ScanConfirmation? = null,
+    val payee: String? = null,
 )
 
 data class ScanNote(val text: String, val shortened: Boolean, val fits: Boolean)
-
-enum class ScanTagMatch { Same, Similar, Store }
-
-data class ScanTagSuggestion(val tagIds: List<Long>, val matched: ScanTagMatch)
 
 data class ScanDuplicateQuery(
     val amountMinor: Long,

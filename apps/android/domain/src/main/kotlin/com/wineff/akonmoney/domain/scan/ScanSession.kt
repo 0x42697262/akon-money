@@ -6,7 +6,9 @@ import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanParse
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanSpeed
-import com.wineff.akonmoney.domain.model.ScanTagSuggestion
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.domain.model.tagKind
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -18,7 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ScanResult(val id: Long, val parse: ScanParse, val suggestions: List<ScanTagSuggestion?>)
+data class ScanResult(val id: Long, val parse: ScanParse, val suggestions: List<List<TagSuggestion>>)
 
 sealed interface ScanFailure {
     data object Unreadable : ScanFailure
@@ -162,12 +164,18 @@ class ScanSession(
         else -> {
             val suggestions =
                 if (suggest) {
-                    scans.suggestTags(parse.rows.map { it.name.ifBlank { it.note } }, parse.storeName)
+                    scans.suggestTags(queriesOf(parse), parse.storeName)
                 } else {
-                    parse.rows.map { null }
+                    parse.rows.map { emptyList() }
                 }
             ScanProgress.Ready(ScanResult(id, parse, suggestions))
         }
+    }
+
+    private fun queriesOf(parse: ScanParse): List<TagQuery> {
+        val confirmation = parse.confirmation != null
+        val payee = parse.payee.takeIf { confirmation }
+        return parse.rows.map { TagQuery(it.note.ifBlank { it.name }, payee, it.kind.tagKind(confirmation)) }
     }
 
     private fun announce(outcome: ScanProgress) {

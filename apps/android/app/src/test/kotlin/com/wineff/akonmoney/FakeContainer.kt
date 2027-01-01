@@ -23,6 +23,8 @@ import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.SavedRate
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
+import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.UndatedExpense
 import com.wineff.akonmoney.domain.preferences.AddButtonStyle
 import com.wineff.akonmoney.domain.preferences.ChartSelectMode
@@ -473,6 +475,8 @@ class FakeExpenseRepository(initial: List<Expense>) : ExpenseRepository {
 }
 
 class FakeTagRepository : TagRepository {
+    override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = emptyList()
+
     override fun tags(): Flow<List<Tag>> = flowOf(ALL_TAGS)
 
     override fun mostUsed(limit: Int): Flow<List<Tag>> = flowOf(ALL_TAGS.take(limit))
