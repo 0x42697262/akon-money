@@ -123,6 +123,7 @@ pub enum ReceiptRowFlagOut {
     MoneyReceived,
     TransferFailed,
     NotCompleted,
+    FractionNotHeld,
 }
 
 /// Why a money token on the page is not a row.
@@ -196,6 +197,9 @@ pub struct ReceiptRowOut {
     /// The currency `amount_minor` is in (decision 53).
     pub currency_code: String,
     pub currency_source: ReceiptCurrencySourceOut,
+    /// A guess to check (shown amber): a bare "$", or a currency taken from the other rows on a
+    /// page with other unmarked amounts.
+    pub currency_unsure: bool,
     /// The same purchase printed in the main currency: the row's exact main amount.
     pub main_amount_minor: Option<i64>,
     /// The manual rate that converts `amount_minor` to exactly `main_amount_minor`, for the save.
@@ -281,6 +285,7 @@ fn flag_out(flag: RowFlag) -> ReceiptRowFlagOut {
         RowFlag::MoneyReceived => ReceiptRowFlagOut::MoneyReceived,
         RowFlag::TransferFailed => ReceiptRowFlagOut::TransferFailed,
         RowFlag::NotCompleted => ReceiptRowFlagOut::NotCompleted,
+        RowFlag::FractionNotHeld => ReceiptRowFlagOut::FractionNotHeld,
     }
 }
 
@@ -378,6 +383,7 @@ fn into_out(parsed: receipt::Parse, main: &store::currency::Currency) -> Receipt
                     .and_then(|main_minor| exact_rate_of(row.amount_minor, &row.currency.code, main_minor, main)),
                 main_amount_minor: row.main_minor,
                 currency_source: source_of(row.currency.source),
+                currency_unsure: row.currency.unsure,
                 currency_code: row.currency.code,
             })
             .collect(),
@@ -859,6 +865,7 @@ mod tests {
             RowFlag::MoneyReceived,
             RowFlag::TransferFailed,
             RowFlag::NotCompleted,
+            RowFlag::FractionNotHeld,
         ];
         let reasons = [
             LineReason::Total,
@@ -986,7 +993,9 @@ mod tests {
         assert_eq!(netflix.main_amount_minor, Some(89_900));
         assert_eq!(netflix.exact_rate.as_deref(), Some("58.0374"));
         let burger = &parsed.rows[1];
-        assert_eq!((burger.currency_code.as_str(), burger.currency_source), ("USD", ReceiptCurrencySourceOut::Rows));
+        assert_eq!((burger.currency_code.as_str(), burger.currency_source), ("SGD", ReceiptCurrencySourceOut::Dollar));
+        assert!(burger.currency_unsure);
+        assert!(!netflix.currency_unsure);
         assert_eq!(burger.exact_rate, None);
         assert!(parsed.lines.iter().any(|line| line.reason == ReceiptLineReasonOut::Converted));
         assert_eq!(dollar_currencies()[0], "USD");
