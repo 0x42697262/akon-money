@@ -94,7 +94,7 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   their sessions, form a group. When part of a group was saved today, the rest show as dashed
   "ghost" rows at the top of Today with their usual amount and usual tag set (Settings → Tags →
   "Suggested tags from a payee"). ＋ adds one now, a tap opens Add expense prefilled, ✕ hides it for
-  today; three dismissals in a row stop the group. Not shown while a search or filter is active.
+  today; three dismissals in a row stop that suggestion (only that one, whatever it comes with). Not shown while a search or filter is active.
 
 ### Insights
 - Tabs: **Overview**, **Categories**, **Trends**, **Days**, **Reports**.
