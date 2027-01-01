@@ -559,7 +559,7 @@ fn confirmed(
     let mut recognized: Vec<Line> = infos
         .iter()
         .flat_map(|info| info.set_aside.iter())
-        .map(|(label, minor, reason)| Line { label: label.clone(), amount_minor: *minor, reason: *reason })
+        .map(|(label, minor, reason)| Line::new(label.clone(), *minor, *reason))
         .collect();
     for (field, used) in fields.iter().zip(&plan.uses) {
         let info = infos.get(field.row);
@@ -573,7 +573,7 @@ fn confirmed(
                 } else {
                     field.label.clone()
                 };
-                recognized.push(Line { label, amount_minor: minor, reason: *reason });
+                recognized.push(Line::new(label, minor, *reason));
             }
         }
     }

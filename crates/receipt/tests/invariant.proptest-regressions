@@ -14,3 +14,4 @@ cc 51444d00c353635c38621ddc73d256224bef1230ac36665468e54fa528220051 # shrinks to
 cc 57cffc93c1f6aad623f20c11570066921e6066ddbfe0dae5f0c237a92bd93867 # shrinks to names = ["TOTAL BOX"], plain = ["AAAA", "AXAX"], with_total = true
 cc ffbed89c981c99dcaa347beaba973a93cc22f0ea388f6e9a8a7493194cf4f1d9 # shrinks to names = ["PAYMENT FEE"], plain = [], with_total = true
 cc 17f94e6ddac4321f05b13797c09c27c6fc0194eaf70ad10283760ea4e22892ee # shrinks to names = ["PAYMENT FEE"], plain = [], with_total = true
+cc 047b81d1912ca77f163becb05a6229e70983fffaa9def1bf70bb511d311e5fe6 # shrinks to rows = [[(0.0, "TOTAL 0,001.00 円")], [(0.0, "0.01 Transfer Amount Dec 28")]], degrees = 0.0

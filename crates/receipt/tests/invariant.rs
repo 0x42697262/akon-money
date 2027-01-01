@@ -35,7 +35,7 @@ fn assert_accounted(page: &OcrPage) -> Result<(), TestCaseError> {
             .rows
             .iter()
             .map(|row| row.printed_minor)
-            .chain(parsed.lines.iter().map(|line| line.amount_minor.unsigned_abs() as i64))
+            .chain(parsed.lines.iter().map(|line| line.printed_minor.unsigned_abs() as i64))
             .collect(),
     );
     prop_assert_eq!(

@@ -1393,6 +1393,7 @@ pub fn currencies() -> Vec<Layout> {
         currency_total_marked(),
         currency_yuan(),
         currency_dollar_on_a_dollar_page(),
+        currency_yen_total(),
     ]
 }
 
@@ -1483,4 +1484,13 @@ pub fn currency_dollar_on_a_dollar_page() -> Layout {
         .text("Dec 24, 2026")
         .item("Burger", "$12.50")
         .item("Fries", "4.00")
+}
+
+/// A yen receipt: whole numbers with their mark, and a total in the page's currency.
+pub fn currency_yen_total() -> Layout {
+    Layout::new("currency-yen-total")
+        .text("Dec 29, 2026")
+        .item("Ramen", "¥980")
+        .item("Gyoza", "¥420")
+        .item("TOTAL", "¥1,400")
 }

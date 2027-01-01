@@ -340,8 +340,18 @@ pub const FEE_NOTE: &str = "Fee";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
     pub label: String,
+    /// In the page's currency ([`Parse::currency`]), signed as printed.
     pub amount_minor: i64,
     pub reason: LineReason,
+    /// The token as read, in the main currency's minor units (decision 33's accounting): the
+    /// amount before a page in another exponent rescales it.
+    pub printed_minor: i64,
+}
+
+impl Line {
+    pub(crate) fn new(label: String, amount_minor: i64, reason: LineReason) -> Self {
+        Self { label, amount_minor, reason, printed_minor: amount_minor }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1776,19 +1786,19 @@ pub fn parse(page: &OcrPage, options: &Options) -> Parse {
     let mut recognized: Vec<Line> = Vec::new();
     for (row, info) in infos.iter().enumerate() {
         for (label, minor, reason) in &info.set_aside {
-            recognized.push(Line { label: label.clone(), amount_minor: *minor, reason: *reason });
+            recognized.push(Line::new(label.clone(), *minor, *reason));
         }
         for (index, amount) in info.amounts.iter().enumerate() {
             let token = (row, index);
             if let Some(reason) = ledger.line_reason(token) {
-                recognized.push(Line { label: info.label_of(index), amount_minor: amount.minor, reason });
+                recognized.push(Line::new(info.label_of(index), amount.minor, reason));
                 continue;
             }
             if !ledger.is_free(token) {
                 continue;
             }
             if amount.minor == 0 {
-                recognized.push(Line { label: info.label_of(index), amount_minor: 0, reason: LineReason::Zero });
+                recognized.push(Line::new(info.label_of(index), 0, LineReason::Zero));
                 continue;
             }
             let magnitude = amount.minor.checked_abs().unwrap_or(0);

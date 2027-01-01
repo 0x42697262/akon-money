@@ -142,3 +142,14 @@ fn the_yen_sign_with_yuan_signs_on_the_page_is_the_yuan() {
     assert!(parsed.rows.iter().all(|row| row.currency.code == "CNY"), "{:?}", rows(&parsed));
     assert_eq!(parsed.currency, "CNY");
 }
+
+#[test]
+fn a_yen_page_keeps_its_amounts_and_total_in_yen() {
+    let parsed = run(&support::currency_yen_total());
+    assert_eq!(rows(&parsed), [("Ramen", 980, "JPY", Source::Line, true), ("Gyoza", 420, "JPY", Source::Line, true)]);
+    assert_eq!(parsed.currency, "JPY");
+    assert_eq!(parsed.reconciliation.total_minor, Some(1_400));
+    assert!(parsed.reconciliation.rows_match_total);
+    let total = parsed.lines.iter().find(|line| line.reason == LineReason::Total).unwrap();
+    assert_eq!((total.amount_minor, total.printed_minor), (1_400, 140_000));
+}
