@@ -184,6 +184,7 @@ class ReviewViewModel(
     }
 
     private fun followUps(value: ScanBatch) {
+        batch.update { latest -> latest?.withLostFollowUps(value.photos.mapNotNull { it.target }.toSet()) }
         val current = batch.value ?: return
         value.photos.filter { photo -> photo.target != null && current.photos.any { it.key == photo.target } }
             .forEach { photo ->

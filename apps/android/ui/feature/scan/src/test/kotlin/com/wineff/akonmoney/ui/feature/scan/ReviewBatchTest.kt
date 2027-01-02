@@ -310,6 +310,21 @@ class ReviewBatchTest {
     }
 
     @Test
+    fun `a photo read again fails cleanly when a new scan replaces the session's photos`() = runTest(dispatcher) {
+        val session = read()
+        val viewModel = loaded(session = session)
+        images.failing.clear()
+        images.gate = CompletableDeferred()
+        viewModel.retryPhoto(THIRD)
+        advanceUntilIdle()
+        assertEquals(PhotoPhase.Reading, viewModel.state.value.photos[2].phase)
+        session.startBatch(RECEIPT_PHOTO, ScanCrop.Full)
+        advanceUntilIdle()
+        assertEquals(PhotoPhase.Failed, viewModel.state.value.photos[2].phase)
+        images.gate?.complete(Unit)
+    }
+
+    @Test
     fun `one date for every row of one photo leaves the other photos alone`() = runTest(dispatcher) {
         val viewModel = loaded()
         viewModel.openSetDate(SECOND)
