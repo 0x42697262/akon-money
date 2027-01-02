@@ -260,6 +260,18 @@ pub struct SuggestQuery {
     pub kind: SuggestKind,
     /// The expense being edited: its own note and tags never suggest (the Edit form).
     pub exclude_expense_id: Option<i64>,
+    /// Which entry path asks: only the editor's whole note part stands in for a payee in a merge
+    /// (decision 67).
+    pub source: SuggestSource,
+}
+
+/// The entry path of a suggestion query (decision 67).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuggestSource {
+    /// The Scan review: a confirmation's rows with a payee, a receipt's item rows without one.
+    Scan,
+    /// The manual editor (Add expense, Edit).
+    Editor,
 }
 
 /// What a payee's history suggests (decision 50, the setting `akon-money:payee-tag-mode:v1`).

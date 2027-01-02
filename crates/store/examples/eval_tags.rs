@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use rusqlite::{params, Connection, OpenFlags};
-use store::models::{PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason};
+use store::models::{PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestSource};
 use store::read::tag_suggestions::TagIndex;
 
 const STEP: usize = 50;
@@ -97,18 +97,36 @@ fn query(notes: &str) -> (SuggestQuery, &'static str) {
     let payee = (!rest.trim().is_empty()).then(|| rest.trim().to_string());
     if FEE_WORDS.contains(&head.as_str()) {
         return (
-            SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Fee, exclude_expense_id: None },
+            SuggestQuery {
+                note: notes.into(),
+                payee,
+                kind: SuggestKind::Fee,
+                exclude_expense_id: None,
+                source: SuggestSource::Scan,
+            },
             "fee rows (scan)",
         );
     }
     if PAYEE_WORDS.contains(&head.as_str()) && payee.is_some() {
         return (
-            SuggestQuery { note: notes.into(), payee, kind: SuggestKind::Item, exclude_expense_id: None },
+            SuggestQuery {
+                note: notes.into(),
+                payee,
+                kind: SuggestKind::Item,
+                exclude_expense_id: None,
+                source: SuggestSource::Scan,
+            },
             "payee rows (scan)",
         );
     }
     (
-        SuggestQuery { note: notes.into(), payee: None, kind: SuggestKind::Item, exclude_expense_id: None },
+        SuggestQuery {
+            note: notes.into(),
+            payee: None,
+            kind: SuggestKind::Item,
+            exclude_expense_id: None,
+            source: SuggestSource::Editor,
+        },
         "typed notes (editor)",
     )
 }

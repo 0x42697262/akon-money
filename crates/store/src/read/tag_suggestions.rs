@@ -30,11 +30,14 @@
 //!    (Jaccard ≥ ½): the latest such expense's tags.
 //! 5. **Store:** the receipt's store name is a part of a past note: the latest one's tags.
 //!
-//! **Merge (decision 67):** for an item, a tag named by rule 3 does not wait its turn: it goes
-//! first, with its **companions** (the tags on more than half of the last [`USUAL_WINDOW`]
-//! expenses carrying it, any note or none) and the payee's learned set (rule 1), at most
-//! [`MERGED_MAX`], each tag of the group with one [`SuggestReason::Merged`] reason. A named tag
-//! with no companion and no learned tag to add keeps rule 3 as it was. Charges never merge.
+//! **Merge (decision 67):** for an item, a tag named by the scan's **payee**, or in the editor by a
+//! **whole note part** (the payee's stand-in: "zed", "Steam · Zed"), does not wait its turn: it
+//! goes first, with its **companions** (the tags on more than half of the last [`USUAL_WINDOW`]
+//! expenses carrying it, any note or none) and
+//! the payee's learned set (rule 1), at most [`MERGED_MAX`], each tag of the group with one
+//! [`SuggestReason::Merged`] reason. A named tag with no companion and no learned tag to add keeps
+//! rule 3 as it was. A receipt's item rows (no payee) and a word inside a longer part ("nova
+//! snacks") never merge: their own history stays first. Charges never merge.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -46,7 +49,7 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::StoreError;
-use crate::models::{PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use crate::models::{PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestSource, SuggestedTag};
 
 /// Words that say what kind of money moved, not to whom or for what: never matched against past
 /// notes (decision 40).
@@ -314,7 +317,8 @@ impl TagIndex {
         };
         if !charge {
             let set = if mode == PayeeTagMode::MostUsedTag { learned.len().min(1) } else { learned.len() };
-            self.merged(&mut out, &note_parts, payee.as_deref(), learned.get(..set).unwrap_or_default());
+            let named = self.merge_named(&note_parts, payee.as_deref(), query.source);
+            self.merged(&mut out, &named, learned.get(..set).unwrap_or_default());
         }
         let learned_count = learned.len();
         for (tag_id, reason) in learned {
@@ -388,16 +392,32 @@ impl TagIndex {
         tags.into_iter().map(|tag_id| (tag_id, learned_reason(charge, payee, count, set))).collect()
     }
 
+    /// The tags a merge may start from (decision 67), in rule 3's order: named by the payee's
+    /// words, or, in the editor, by a whole part of the note (each word of the part names a word of
+    /// the tag and each word of the tag a word of the part).
+    fn merge_named(&self, note: &[Part], payee: Option<&str>, source: SuggestSource) -> Vec<i64> {
+        let payee_words: Vec<String> =
+            payee.map(name_words).unwrap_or_default().into_iter().filter(|word| !is_generic(word)).collect();
+        let whole = |tag: &TagWords| {
+            source == SuggestSource::Editor
+                && note.iter().any(|part| {
+                    part.tokens.iter().all(|mine| tag.words.iter().any(|word| names(mine, word)))
+                        && tag.words.iter().all(|word| part.tokens.iter().any(|mine| names(mine, word)))
+                })
+        };
+        let by_payee = |tag: &TagWords| tag.words.iter().all(|word| payee_words.iter().any(|mine| names(mine, word)));
+        self.named(note, payee).into_iter().filter(|tag| by_payee(tag) || whole(tag)).map(|tag| tag.id).collect()
+    }
+
     /// Decision 67: the named tags, their companions, then the learned set's other tags, at most
     /// [`MERGED_MAX`], pushed with one merged reason; nothing when they add nothing to the names.
-    fn merged(&self, out: &mut Ranked, note: &[Part], payee: Option<&str>, learned: &[(i64, SuggestReason)]) {
-        let named: Vec<i64> = self.named(note, payee).iter().map(|tag| tag.id).collect();
+    fn merged(&self, out: &mut Ranked, named: &[i64], learned: &[(i64, SuggestReason)]) {
         if named.is_empty() {
             return;
         }
-        let mut group = named.clone();
+        let mut group = named.to_vec();
         let mut companions = Vec::new();
-        for tag_id in &named {
+        for tag_id in named {
             for companion in self.companions(*tag_id, out.exclude) {
                 if !group.contains(&companion) {
                     group.push(companion);

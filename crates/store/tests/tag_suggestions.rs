@@ -6,7 +6,9 @@
 mod support;
 
 use rusqlite::Connection;
-use store::models::{NewExpense, PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use store::models::{
+    NewExpense, PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestSource, SuggestedTag,
+};
 use store::read::tag_suggestions::{self, Cache};
 use store::write::expenses;
 use support::{mem, now, scratch_dir, MANILA};
@@ -67,11 +69,23 @@ fn zone() -> zone::DeviceZone {
 }
 
 fn item(note: &str) -> SuggestQuery {
-    SuggestQuery { note: note.into(), payee: None, kind: SuggestKind::Item, exclude_expense_id: None }
+    SuggestQuery {
+        note: note.into(),
+        payee: None,
+        kind: SuggestKind::Item,
+        exclude_expense_id: None,
+        source: SuggestSource::Scan,
+    }
 }
 
 fn scanned(note: &str, payee: &str, kind: SuggestKind) -> SuggestQuery {
-    SuggestQuery { note: note.into(), payee: Some(payee.into()), kind, exclude_expense_id: None }
+    SuggestQuery {
+        note: note.into(),
+        payee: Some(payee.into()),
+        kind,
+        exclude_expense_id: None,
+        source: SuggestSource::Scan,
+    }
 }
 
 fn suggest(conn: &Connection, query: SuggestQuery) -> Vec<SuggestedTag> {
@@ -99,7 +113,13 @@ fn generic_words_never_match_past_notes() {
     assert_eq!(suggest(&conn, item("Payment")), []);
     let fee = suggest(
         &conn,
-        SuggestQuery { note: "Fee".into(), payee: None, kind: SuggestKind::Fee, exclude_expense_id: None },
+        SuggestQuery {
+            note: "Fee".into(),
+            payee: None,
+            kind: SuggestKind::Fee,
+            exclude_expense_id: None,
+            source: SuggestSource::Scan,
+        },
     );
     assert!(fee.iter().all(|found| found.reason == SuggestReason::TagName), "{fee:?}");
     assert!(!ids(&fee).contains(&GROCERIES), "{fee:?}");
@@ -110,6 +130,7 @@ fn generic_words_never_match_past_notes() {
             payee: None,
             kind: SuggestKind::Service,
             exclude_expense_id: None,
+            source: SuggestSource::Scan,
         },
     );
     assert!(!ids(&service).contains(&DINING), "{service:?}");
@@ -147,7 +168,13 @@ fn a_fee_row_suggests_the_tag_named_for_fees_and_then_learns_per_payee() {
     assert_eq!(amount, Some((MP2, SuggestReason::TagName)), "a fee's memory never tags the amount row");
     let tax = first(
         &conn,
-        SuggestQuery { note: "VAT".into(), payee: None, kind: SuggestKind::Tax, exclude_expense_id: None },
+        SuggestQuery {
+            note: "VAT".into(),
+            payee: None,
+            kind: SuggestKind::Tax,
+            exclude_expense_id: None,
+            source: SuggestSource::Scan,
+        },
     );
     assert_eq!(tax, Some((TAXES, SuggestReason::TagName)));
 }
@@ -281,11 +308,11 @@ proptest::proptest! {
             add(&mut conn, &note, &format!("2026-12-{day:02}"), &tags);
         }
         for kind in [SuggestKind::Item, SuggestKind::Fee, SuggestKind::Tax, SuggestKind::Service] {
-            let lone = suggest(&conn, SuggestQuery { note: generic.into(), payee: None, kind, exclude_expense_id: None });
+            let lone = suggest(&conn, SuggestQuery { note: generic.into(), payee: None, kind, exclude_expense_id: None, source: SuggestSource::Scan });
             proptest::prop_assert!(lone.iter().all(|found| found.reason == SuggestReason::TagName), "{:?}", lone);
             let queries = [
-                SuggestQuery { note: query.clone(), payee: None, kind, exclude_expense_id: None },
-                SuggestQuery { note: format!("{generic} · {query}"), payee: Some(query.clone()), kind, exclude_expense_id: None },
+                SuggestQuery { note: query.clone(), payee: None, kind, exclude_expense_id: None, source: SuggestSource::Scan },
+                SuggestQuery { note: format!("{generic} · {query}"), payee: Some(query.clone()), kind, exclude_expense_id: None, source: SuggestSource::Scan },
             ];
             let once = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone(), OLD).unwrap();
             let twice = tag_suggestions::suggest(&conn, &queries, Some("grab"), &zone(), OLD).unwrap();
@@ -377,8 +404,19 @@ fn add_tag(conn: &Connection, id: i64, name: &str) {
     .unwrap();
 }
 
+/// A note typed in the editor (Add expense, Edit).
+fn typed(note: &str) -> SuggestQuery {
+    SuggestQuery { source: SuggestSource::Editor, ..item(note) }
+}
+
 fn charge(note: &str, payee: Option<&str>, kind: SuggestKind) -> SuggestQuery {
-    SuggestQuery { note: note.into(), payee: payee.map(String::from), kind, exclude_expense_id: None }
+    SuggestQuery {
+        note: note.into(),
+        payee: payee.map(String::from),
+        kind,
+        exclude_expense_id: None,
+        source: SuggestSource::Scan,
+    }
 }
 
 const STREAMING: i64 = 11;
@@ -936,7 +974,7 @@ fn the_editor_gets_the_same_group_from_the_same_core() {
     let reason = merged(vec![ReasonPart::TagName, usually_with(&["CC Payment"])]);
     for mode in ALL_MODES {
         for note in ["Payment · ZED", "zed", "Steam top-up · Zed"] {
-            let found = with_mode(&conn, item(note), mode);
+            let found = with_mode(&conn, typed(note), mode);
             assert_eq!(group(&found), [(ZED_TAG, reason.clone()), (CC_PAYMENT, reason.clone())], "{mode:?} {note}");
             assert_eq!(ids(&tag_suggestions::limited(found, 1)), [ZED_TAG, CC_PAYMENT], "a limit never cuts the group");
         }
@@ -1097,9 +1135,59 @@ fn the_companions_leave_out_the_expense_being_edited() {
     add_tag(&conn, ZED_TAG, "Zed");
     add_tag(&conn, CC_PAYMENT, "CC Payment");
     add(&mut conn, "", "2026-12-01", &[ZED_TAG, CC_PAYMENT]);
-    let edited = add(&mut conn, "", "2026-12-02", &[ZED_TAG, CC_PAYMENT]);
-    add(&mut conn, "", "2026-12-03", &[ZED_TAG]);
-    assert_eq!(ids(&with_mode(&conn, item("Zed"), USUAL)), [ZED_TAG, CC_PAYMENT]);
-    let editing = SuggestQuery { exclude_expense_id: Some(edited), ..item("Zed") };
-    assert_eq!(group(&with_mode(&conn, editing, USUAL)), [(ZED_TAG, SuggestReason::TagName)], "one of two");
+    add(&mut conn, "", "2026-12-02", &[ZED_TAG, CC_PAYMENT]);
+    let edited = add(&mut conn, "", "2026-12-03", &[ZED_TAG, CC_PAYMENT]);
+    add(&mut conn, "", "2026-12-04", &[ZED_TAG]);
+    add(&mut conn, "", "2026-12-05", &[ZED_TAG]);
+    assert_eq!(ids(&with_mode(&conn, typed("Zed"), USUAL)), [ZED_TAG, CC_PAYMENT], "three of five");
+    let editing = SuggestQuery { exclude_expense_id: Some(edited), ..typed("Zed") };
+    assert_eq!(group(&with_mode(&conn, editing, USUAL)), [(ZED_TAG, SuggestReason::TagName)], "two of four");
+}
+
+/// Review probe (M1): a receipt item with its own history and a named tag with a companion.
+fn nova_snacks() -> Connection {
+    let mut conn = fresh();
+    for (day, notes) in [(1, "Chips"), (2, "Popcorn"), (3, "Crackers")] {
+        add(&mut conn, notes, &format!("2026-12-0{day}"), &[SNACKS, DINING]);
+    }
+    add(&mut conn, "nova snacks", "2026-12-04", &[SNACKS, GROCERIES]);
+    conn
+}
+
+#[test]
+fn a_receipt_item_keeps_its_own_history_first_without_companions() {
+    let conn = nova_snacks();
+    let learned = SuggestReason::LearnedPayee { payee: "nova snacks".into(), count: 1, set: true };
+    let day = SuggestReason::SameItem { date: chrono::NaiveDate::from_ymd_opt(2026, 12, 4).unwrap() };
+    for query in [item("nova snacks"), typed("nova snacks")] {
+        for mode in [USUAL, COMMON_SET] {
+            let found = with_mode(&conn, query.clone(), mode);
+            assert_eq!(group(&found), [(GROCERIES, learned.clone()), (SNACKS, learned.clone())], "{mode:?} {query:?}");
+        }
+        let found = with_mode(&conn, query.clone(), OLD);
+        assert_eq!(group(&found), [(SNACKS, day.clone()), (GROCERIES, day.clone())], "{query:?}");
+        for mode in ALL_MODES {
+            let found = with_mode(&conn, query.clone(), mode);
+            assert!(found.iter().all(|found| !matches!(found.reason, SuggestReason::Merged { .. })), "{found:?}");
+        }
+    }
+}
+
+#[test]
+fn only_the_editor_lets_a_whole_note_part_stand_in_for_the_payee() {
+    let conn = nova_snacks();
+    for mode in ALL_MODES {
+        let receipt_row = with_mode(&conn, item("SNACKS"), mode);
+        assert_eq!(group(&receipt_row), [(SNACKS, SuggestReason::TagName)], "{mode:?}: a receipt row never merges");
+        let reason = merged(vec![ReasonPart::TagName, usually_with(&["Dining Out"])]);
+        let typed_row = with_mode(&conn, typed("Snacks"), mode);
+        assert_eq!(group(&typed_row), [(SNACKS, reason.clone()), (DINING, reason)], "{mode:?}");
+        let part = with_mode(&conn, typed("Store run · snack"), mode);
+        assert_eq!(ids(&part).get(..2), Some(&[SNACKS, DINING][..]), "{mode:?}: a whole part, either plural");
+        let split = with_mode(&conn, typed("out · dining"), mode);
+        assert!(
+            split.iter().all(|found| !matches!(found.reason, SuggestReason::Merged { .. })),
+            "{mode:?}: a tag name split over two parts is no whole part: {split:?}"
+        );
+    }
 }

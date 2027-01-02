@@ -8,7 +8,8 @@ use receipt::parse::{ConfirmationKind, LineReason, Problem, RowFlag, RowKind, To
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
 use store::models::{
-    DuplicateMatch, DuplicateQuery, PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag,
+    DuplicateMatch, DuplicateQuery, PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestSource,
+    SuggestedTag,
 };
 
 use crate::error::FfiError;
@@ -665,6 +666,14 @@ pub struct SuggestQueryInput {
     pub kind: SuggestKindInput,
     /// The expense being edited, left out of the memory.
     pub exclude_expense_id: Option<i64>,
+    pub source: SuggestSourceInput,
+}
+
+/// Which entry path asks (decision 67): only the editor's whole note part stands in for a payee.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuggestSourceInput {
+    Scan,
+    Editor,
 }
 
 /// Why a tag is suggested: a code with its values; Kotlin builds the sentence.
@@ -735,6 +744,10 @@ impl From<SuggestQueryInput> for SuggestQuery {
             note: input.note,
             payee: input.payee,
             exclude_expense_id: input.exclude_expense_id,
+            source: match input.source {
+                SuggestSourceInput::Scan => SuggestSource::Scan,
+                SuggestSourceInput::Editor => SuggestSource::Editor,
+            },
             kind: match input.kind {
                 SuggestKindInput::Item => SuggestKind::Item,
                 SuggestKindInput::Fee => SuggestKind::Fee,
