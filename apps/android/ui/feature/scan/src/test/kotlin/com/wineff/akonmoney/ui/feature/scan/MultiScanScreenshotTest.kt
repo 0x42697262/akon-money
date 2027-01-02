@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,8 @@ import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingActions
 import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingContent
 import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingPhotoUi
 import com.wineff.akonmoney.ui.feature.scan.processing.ProcessingState
+import com.wineff.akonmoney.ui.feature.scan.review.DuplicateChoice
+import com.wineff.akonmoney.ui.feature.scan.review.DuplicateUi
 import com.wineff.akonmoney.ui.feature.scan.review.PhotoActions
 import com.wineff.akonmoney.ui.feature.scan.review.PhotoPhase
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewActions
@@ -335,6 +338,24 @@ class MultiScanScreenshotTest {
     }
 
     @Test
+    fun reviewSectionsDuplicate() = capture("review-sections-duplicate") {
+        val state = batchState()
+        val flagged =
+            state.photos.map { photo ->
+                if (photo.number != 2) {
+                    photo
+                } else {
+                    val section = photo.section
+                    val rows = section?.rows.orEmpty().map {
+                        it.copy(duplicate = DuplicateUi(null, DuplicateChoice.Open, 1))
+                    }
+                    photo.copy(section = section?.copy(rows = rows, duplicateCount = rows.size))
+                }
+            }
+        Review(state.copy(photos = flagged, duplicateCount = 1))
+    }
+
+    @Test
     fun reviewTabs() = capture("review-tabs") { Review(batchState(ScanReviewLayout.Tabs)) }
 
     @Test
@@ -460,6 +481,13 @@ class MultiScanScreenshotTest {
         composeRule.setContent { AkonTheme { Reading(readingState(ScanDetail.Standard)) } }
         composeRule.onAllNodesWithContentDescription("Photo 3").assertCountEquals(0)
         composeRule.onNodeWithText("Photo 3").assertExists()
+    }
+
+    @Test
+    fun `a thumbnail without a photo keeps its number out of the screen reader too`() {
+        composeRule.setContent { AkonTheme { Reading(readingState(ScanDetail.Standard)) } }
+        composeRule.onAllNodesWithText("4").assertCountEquals(0)
+        composeRule.onNodeWithText("Photo 4").assertExists()
     }
 
     @Test
