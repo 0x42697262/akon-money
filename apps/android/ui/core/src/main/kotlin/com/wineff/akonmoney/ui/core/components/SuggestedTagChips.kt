@@ -1,5 +1,6 @@
 package com.wineff.akonmoney.ui.core.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagReasonPart
 import com.wineff.akonmoney.ui.core.R
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.format.DateFormats
@@ -142,7 +144,29 @@ fun tagReasonText(reason: TagReason): String = when (reason) {
     is TagReason.Similar -> stringResource(R.string.tag_reason_similar, reason.note)
 
     TagReason.Store -> stringResource(R.string.tag_reason_store)
+
+    is TagReason.Merged -> reason.parts.map { tagReasonPartText(it) }.joinedWith(R.string.tag_reason_joined)
 }
+
+@Composable
+private fun tagReasonPartText(part: TagReasonPart): String = when (part) {
+    TagReasonPart.TagName -> stringResource(R.string.tag_reason_tag_name)
+
+    is TagReasonPart.Companions ->
+        stringResource(R.string.tag_reason_usually_with, part.tags.joinedWith(R.string.tag_reason_name_list))
+
+    is TagReasonPart.LearnedPayee ->
+        pluralStringResource(
+            if (part.set) R.plurals.tag_reason_learned_payee_set else R.plurals.tag_reason_learned_payee,
+            part.count,
+            part.payee,
+            part.count,
+        )
+}
+
+@Composable
+private fun List<String>.joinedWith(@StringRes pair: Int): String =
+    drop(1).fold(firstOrNull().orEmpty()) { joined, next -> stringResource(pair, joined, next) }
 
 @Composable
 fun suggestedReasonText(reason: TagReason): String =

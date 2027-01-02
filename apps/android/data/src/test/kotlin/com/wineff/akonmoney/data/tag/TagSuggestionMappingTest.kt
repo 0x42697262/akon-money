@@ -3,8 +3,10 @@ package com.wineff.akonmoney.data.tag
 import com.wineff.akonmoney.data.scan.toDomain
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.model.TagReasonPart
 import com.wineff.akonmoney.domain.model.TagRowKind
 import com.wineff.akonmoney.domain.model.TagSuggestion
+import com.wineff.akonmoney.ffi.ReasonPartOut
 import com.wineff.akonmoney.ffi.ReceiptConfirmationOut
 import com.wineff.akonmoney.ffi.ReceiptParseOut
 import com.wineff.akonmoney.ffi.ReceiptVatOut
@@ -42,6 +44,20 @@ class TagSuggestionMappingTest {
                 SuggestReasonOut.SameItem("2026-12-20") to TagReason.SameItem(LocalDate.of(2026, 12, 20)),
                 SuggestReasonOut.Similar("Iced tea large") to TagReason.Similar("Iced tea large"),
                 SuggestReasonOut.Store to TagReason.Store,
+                SuggestReasonOut.Merged(
+                    listOf(
+                        ReasonPartOut.TagName,
+                        ReasonPartOut.Companions(listOf("CC Payment", "Games")),
+                        ReasonPartOut.LearnedPayee("ZED", 8u, true),
+                    ),
+                ) to
+                    TagReason.Merged(
+                        listOf(
+                            TagReasonPart.TagName,
+                            TagReasonPart.Companions(listOf("CC Payment", "Games")),
+                            TagReasonPart.LearnedPayee("ZED", 8, set = true),
+                        ),
+                    ),
             )
         cases.forEach { (out, reason) ->
             assertEquals(TagSuggestion(TAG_ID, reason), SuggestedTagOut(TAG_ID, out).toDomain())

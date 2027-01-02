@@ -51,6 +51,20 @@ class TagSuggestionTest {
         assertEquals(listOf(FEES), single.bestGroup(charge = false).map { it.tagId })
     }
 
+    @Test
+    fun `a named tag merged with its companions is taken whole, and kept first by the editor`() {
+        val merged =
+            TagReason.Merged(listOf(TagReasonPart.TagName, TagReasonPart.Companions(listOf("CC Payment"))))
+        val found =
+            listOf(
+                TagSuggestion(FEES, merged),
+                TagSuggestion(BANK_FEES, merged),
+                TagSuggestion(OTHER, TagReason.Similar("Zed Cruz")),
+            )
+        assertEquals(listOf(FEES, BANK_FEES), found.bestGroup(charge = false).map { it.tagId })
+        assertEquals(listOf(FEES, BANK_FEES), found.payeeSet().map { it.tagId })
+    }
+
     private companion object {
         const val FEES = 1L
         const val BANK_FEES = 2L

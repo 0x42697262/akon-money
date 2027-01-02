@@ -44,12 +44,39 @@ sealed interface TagReason : Serializable {
     data object Store : TagReason {
         private const val serialVersionUID: Long = 1L
     }
+
+    data class Merged(val parts: List<TagReasonPart>) : TagReason {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+}
+
+sealed interface TagReasonPart : Serializable {
+    data object TagName : TagReasonPart {
+        private const val serialVersionUID: Long = 1L
+    }
+
+    data class Companions(val tags: List<String>) : TagReasonPart {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
+
+    data class LearnedPayee(val payee: String, val count: Int, val set: Boolean = false) : TagReasonPart {
+        private companion object {
+            private const val serialVersionUID: Long = 1L
+        }
+    }
 }
 
 data class TagSuggestion(val tagId: Long, val reason: TagReason)
 
 val TagReason.isPayeeSet: Boolean
-    get() = (this is TagReason.LearnedPayee && set) || (this is TagReason.LearnedPayeeFee && set)
+    get() =
+        (this is TagReason.LearnedPayee && set) ||
+            (this is TagReason.LearnedPayeeFee && set) ||
+            this is TagReason.Merged
 
 fun List<TagSuggestion>.payeeSet(): List<TagSuggestion> {
     val first = firstOrNull()?.takeIf { it.reason.isPayeeSet } ?: return emptyList()
