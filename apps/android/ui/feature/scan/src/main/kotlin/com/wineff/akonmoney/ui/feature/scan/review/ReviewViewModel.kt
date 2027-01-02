@@ -170,7 +170,9 @@ class ReviewViewModel(
     private fun restoreOrTake(): SavedBatchReview? = savedState.get<SavedBatchReview>(ScanConstants.REVIEW_KEY)
         ?: session.takeBatch()?.let { photos ->
             photos.forEachIndexed { index, photo ->
-                photo.thumbnail?.let { thumbnails[SavedBatchReview.keyOf(index + 1)] = it }
+                photo.thumbnail?.let {
+                    thumbnails[SavedBatchReview.keyOf(SavedBatchReview.numberOf(photo, index))] = it
+                }
             }
             SavedBatchReview.of(photos).mapReviews(::trimmed)
         }
@@ -214,9 +216,20 @@ class ReviewViewModel(
 
     private fun changeBatch(undoable: Boolean = false, block: (SavedBatchReview) -> SavedBatchReview) {
         val current = batch.value ?: return
+        val dropped = undoSnapshot
         undoSnapshot = if (undoable) current else null
         batch.value = block(current)
+        dropped?.let(::releaseGone)
     }
+
+    fun undoExpired() {
+        val dropped = undoSnapshot ?: return
+        undoSnapshot = null
+        releaseGone(dropped)
+    }
+
+    private fun releaseGone(snapshot: SavedBatchReview) =
+        snapshot.sessionIdsGoneFrom(batch.value, undoSnapshot).forEach(session::skip)
 
     fun undo() {
         val snapshot = undoSnapshot ?: return
@@ -255,12 +268,8 @@ class ReviewViewModel(
     fun retryPhoto(key: String) {
         val photo = batch.value?.photos?.firstOrNull { it.key == key && it.failure != null } ?: return
         val retried = photo.sessionId?.let { session.retry(it, key) }
-        if (retried == null) {
-            changeBatch { it.mapPhoto(key) { saved -> saved.copy(sessionId = null) } }
-            send(ReviewEvent.Message(ReviewMessage.PhotoGone, photo.number))
-            return
-        }
-        changeBatch { it.mapPhoto(key) { saved -> saved.copy(reading = true, sessionId = retried) } }
+        changeBatch { it.mapPhoto(key) { saved -> saved.copy(reading = retried != null, sessionId = retried) } }
+        if (retried == null) send(ReviewEvent.Message(ReviewMessage.PhotoGone, photo.number))
     }
 
     fun retakePhoto(key: String) {
@@ -751,6 +760,7 @@ internal data class ReviewDerived(
     val rates: Map<RateKey, ExchangeRate?> = emptyMap(),
     val batchTotals: ScanTotals? = null,
     val totals: ScanTotals? = null,
+    val earlier: Map<Long, Int> = emptyMap(),
 )
 
 internal data class ReviewUiFlags(

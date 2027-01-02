@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanBatchDuplicate
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanCurrencySum
 import com.wineff.akonmoney.domain.model.ScanDuplicate
@@ -139,6 +140,19 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
     override suspend fun suggestTags(queries: List<TagQuery>, storeName: String?): List<List<TagSuggestion>> {
         this.queries += queries
         return queries.map { query -> suggestions[query.note].orEmpty() }
+    }
+
+    override suspend fun batchDuplicates(
+        queries: List<ScanDuplicateQuery>,
+        photos: List<Int>,
+    ): List<ScanBatchDuplicate> = queries.indices.mapNotNull { index ->
+        val query = queries[index]
+        val earlier =
+            queries.indices.lastOrNull { other ->
+                photos[other] < photos[index] && queries[other].amountMinor == query.amountMinor &&
+                    queries[other].note == query.note
+            }
+        earlier?.let { ScanBatchDuplicate(index, ScanDuplicateMatch.Likely, it) }
     }
 
     override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> =

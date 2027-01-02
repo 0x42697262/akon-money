@@ -191,7 +191,8 @@ data class SavedPhoto(
     }
 }
 
-data class SavedBatchReview(val photos: ArrayList<SavedPhoto>) : Serializable {
+data class SavedBatchReview(val photos: ArrayList<SavedPhoto>, val nextBlock: Long = photos.size.toLong()) :
+    Serializable {
     val ready: List<SavedReview> get() = photos.mapNotNull { it.review }
 
     val several: Boolean get() = photos.size > 1 || photos.any { it.review == null }
@@ -226,12 +227,15 @@ data class SavedBatchReview(val photos: ArrayList<SavedPhoto>) : Serializable {
         fun of(photos: List<ScanPhoto>): SavedBatchReview = SavedBatchReview(
             ArrayList(
                 photos.mapIndexed { index, photo ->
-                    val number = index + 1
+                    val number = numberOf(photo, index)
                     SavedPhoto(keyOf(number), number, photo.fromCamera, photo.id, null, null)
                         .settledWith(photo.state, ROW_ID_STRIDE * index, null)
                 },
             ),
+            photos.size.toLong(),
         )
+
+        fun numberOf(photo: ScanPhoto, index: Int): Int = photo.number.takeIf { it > 0 } ?: (index + 1)
 
         fun followUpKey(key: String, id: Long): String = FOLLOW_UP_PREFIX + key + FOLLOW_UP_SEPARATOR + id
     }
@@ -291,10 +295,15 @@ fun SavedBatchReview.withLostFollowUps(pending: Set<String>): SavedBatchReview {
 
 fun SavedBatchReview.withFollowUp(key: String, photo: ScanPhoto, trim: (SavedReview) -> SavedReview): SavedBatchReview {
     if (!photo.settled) return mapPhoto(key) { it.copy(reading = true) }
-    val slot = photos.indexOfFirst { it.key == key }
     val requestKey = SavedBatchReview.followUpKey(key, photo.id)
+    val block = nextBlock
     return mapPhoto(key) { saved ->
-        val settled = saved.settledWith(photo.state, SavedBatchReview.ROW_ID_STRIDE * slot, requestKey)
+        val settled = saved.settledWith(photo.state, SavedBatchReview.ROW_ID_STRIDE * block, requestKey)
         settled.copy(review = settled.review?.let(trim), sessionId = photo.id)
-    }
+    }.copy(nextBlock = block + 1)
+}
+
+fun SavedBatchReview.sessionIdsGoneFrom(vararg kept: SavedBatchReview?): List<Long> {
+    val keys = kept.flatMap { it?.photos.orEmpty() }.map { it.key }.toSet()
+    return photos.filter { it.key !in keys }.mapNotNull { it.sessionId }
 }

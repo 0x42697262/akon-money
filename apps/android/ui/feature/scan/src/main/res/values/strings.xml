@@ -20,6 +20,12 @@
     <string name="crop_choose_again">Choose another</string>
     <string name="crop_use">Use photo</string>
     <string name="crop_next">Next photo</string>
+    <string name="capture_lost_title">Some photos weren’t kept</string>
+    <plurals name="capture_lost_text">
+        <item quantity="one">Akon Money was closed while you added photos. The photo you had already added is gone; add it again if you need it.</item>
+        <item quantity="other">Akon Money was closed while you added photos. The %1$d photos you had already added are gone; add them again if you need them.</item>
+    </plurals>
+    <string name="capture_lost_ok">OK</string>
     <string name="crop_done">Done</string>
     <string name="crop_take_another">Take another</string>
     <string name="crop_position">Photo %1$d of %2$d</string>
@@ -83,6 +89,12 @@
         <item quantity="one">Read in %1$s s · %2$d line</item>
         <item quantity="other">Read in %1$s s · %2$d lines</item>
     </plurals>
+    <plurals name="processing_photo_read_in_tags">
+        <item quantity="one">Read in %1$s s · %2$d line · tags from your history</item>
+        <item quantity="other">Read in %1$s s · %2$d lines · tags from your history</item>
+    </plurals>
+    <string name="processing_tech_blurry">detect %1$s s · %2$d lines · median conf %3$s &lt; %4$s (blurry)</string>
+    <string name="processing_tech_size_model">%1$d×%2$d → %3$d px · %4$s · %5$d threads</string>
     <string name="processing_tech_times">prep %1$s s · detect %2$s s · recognize %3$s s · parse %4$s s · tags %5$s s</string>
     <string name="processing_tech_times_reading">prep %1$s s · detect %2$s s · recognize %3$s s</string>
     <string name="processing_tech_size">%1$d×%2$d → %3$d px · %4$d lines · mean conf %5$s</string>
@@ -213,6 +225,8 @@
     <string name="review_duplicate">Looks like “%1$s %2$s, %3$s” you already added.</string>
     <string name="review_duplicate_skipped">Skipped: looks like “%1$s %2$s, %3$s” you already added.</string>
     <string name="review_duplicate_no_note">an expense</string>
+    <string name="review_duplicate_batch">Looks like the same expense as on photo %1$d.</string>
+    <string name="review_duplicate_batch_skipped">Skipped: the same expense is on photo %1$d.</string>
     <string name="review_skip">Skip</string>
     <string name="review_keep_both">Keep both</string>
     <plurals name="review_not_used">

@@ -50,61 +50,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-private val MANILA = ZoneId.of("Asia/Manila")
-private val CLOCK = Clock.fixed(Instant.parse("2026-12-30T04:00:00Z"), MANILA)
-private val TRANSFER_DATE: LocalDate = LocalDate.of(2026, 12, 29)
-private const val RECEIPT_PHOTO = "/cache/scan/capture-1.jpg"
-private const val TRANSFER_PHOTO = "content://media/picker/0/2"
-private const val BLURRY_PHOTO = "/cache/scan/capture-3.jpg"
-private const val FIRST = "photo-1"
-private const val SECOND = "photo-2"
-private const val THIRD = "photo-3"
-
-private fun transferRow(name: String, minor: Long, kind: ScanRowKind = ScanRowKind.Item) =
-    ScanRow(kind, name, name, minor, TRANSFER_DATE, included = true, flags = emptyList())
-
-private fun transfer(): ScanParse = receipt(
-    rows = listOf(
-        transferRow("Transfer · PAG-IBIG MP2", 500_000),
-        transferRow("Fee · PAG-IBIG MP2", 1_500, ScanRowKind.Service),
-    ),
-    total = null,
-).copy(
-    date = TRANSFER_DATE,
-    time = null,
-    storeName = null,
-    confirmation = ScanConfirmation.Transfer,
-    payee = "PAG-IBIG MP2",
-    discountSeen = false,
-    lines = emptyList(),
-)
-
-private class PhotoImages(private val inner: FakeImages = FakeImages()) : ScanImages by inner {
-    val failing = mutableSetOf<String>()
-    var gate: CompletableDeferred<Unit>? = null
-    val discarded get() = inner.discarded
-
-    override suspend fun read(
-        source: String,
-        crop: ScanCrop,
-        reader: ScanReader,
-        onProgress: (Float) -> Unit,
-    ): OcrPage {
-        if (source == BLURRY_PHOTO) gate?.await()
-        if (source in failing) throw DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
-        return OcrPage(if (source == TRANSFER_PHOTO) 2 else 1, 1, emptyList())
-    }
-}
-
-private class PhotoScans(val inner: FakeScans) : ScanRepository by inner {
-    var blurry = false
-
-    override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = when {
-        page.width == 2 -> transfer()
-        blurry -> receipt(rows = emptyList()).copy(problems = listOf(ScanProblem.Unreadable))
-        else -> inner.parse
-    }
-}
+private const val SAME_RECEIPT = "/cache/scan/capture-9.jpg"
+private const val EDITED = 77_700L
 
 class ReviewBatchTest {
     private val dispatcher = StandardTestDispatcher()
@@ -132,7 +79,7 @@ class ReviewBatchTest {
 
     private fun TestScope.review(session: ScanSession, saved: SavedStateHandle = SavedStateHandle()): ReviewViewModel {
         val viewModel =
-            ReviewViewModel(saved, session, scans, settings, fakeTags(), fakePreferences(), fakeCurrency(), CLOCK)
+            ReviewViewModel(saved, session, scans, settings, fakeTags(), fakePreferences(), fakeCurrency(), BATCH_CLOCK)
         backgroundScope.launch { viewModel.state.collect {} }
         return viewModel
     }
@@ -360,6 +307,120 @@ class ReviewBatchTest {
         val state = viewModel.state.value
         assertEquals(1, state.duplicateCount)
         assertTrue(state.photos[1].section?.rows?.first()?.duplicate != null)
+    }
+
+    private fun ids(viewModel: ReviewViewModel): List<Long> = viewModel.state.value.rows.map { it.id }
+
+    private fun rowsOf(viewModel: ReviewViewModel, key: String) =
+        viewModel.state.value.photos.first { it.key == key }.section?.rows.orEmpty()
+
+    @Test
+    fun `after an earlier photo is removed, a photo read again gets row ids of its own and edits change only it`() =
+        runTest(dispatcher) {
+            val viewModel = loaded()
+            viewModel.removePhoto(FIRST)
+            images.failing.clear()
+            viewModel.retryPhoto(THIRD)
+            advanceUntilIdle()
+            assertEquals(ids(viewModel).size, ids(viewModel).distinct().size, "${ids(viewModel)}")
+            val before = viewModel.state.value.savedCount
+            viewModel.toggleIncluded(rowsOf(viewModel, SECOND).first().id)
+            advanceUntilIdle()
+            assertEquals(before - 1, viewModel.state.value.savedCount)
+            val third = rowsOf(viewModel, THIRD).first().id
+            viewModel.events.test {
+                assertEquals(ReviewEvent.Message(ReviewMessage.PhotoRemoved, 1), awaitItem())
+                viewModel.editRow(third)
+                val route = assertIs<Route.NewExpenseForm>(assertIs<ReviewEvent.Navigate>(awaitItem()).route)
+                viewModel.onDraftResult(
+                    DraftResult(assertNotNull(route.target), route.seed.copy(note = "Edited"), EDITED),
+                )
+            }
+            advanceUntilIdle()
+            assertEquals("Edited", rowsOf(viewModel, THIRD).first().title)
+            assertEquals(
+                listOf("Transfer · PAG-IBIG MP2", "Fee · PAG-IBIG MP2"),
+                rowsOf(viewModel, SECOND).map { it.title },
+            )
+        }
+
+    @Test
+    fun `a retaken photo never reuses another photo's row ids, nor a retried one's`() = runTest(dispatcher) {
+        val session = read()
+        val viewModel = loaded(session = session)
+        viewModel.removePhoto(FIRST)
+        session.addPhoto(TRANSFER_PHOTO, ScanCrop.Full, fromCamera = false, target = THIRD)
+        advanceUntilIdle()
+        val first = ids(viewModel)
+        assertEquals(first.size, first.distinct().size, "$first")
+        session.addPhoto(TRANSFER_PHOTO, ScanCrop.Full, fromCamera = false, target = THIRD)
+        advanceUntilIdle()
+        val again = rowsOf(viewModel, THIRD).map { it.id }
+        assertTrue(again.none { it in first }, "$again reuses $first")
+        assertEquals(ids(viewModel).size, ids(viewModel).distinct().size)
+    }
+
+    @Test
+    fun `a row like a row of an earlier photo in the batch is flagged with that photo`() = runTest(dispatcher) {
+        val session = session()
+        session.startBatch(RECEIPT_PHOTO, ScanCrop.Full)
+        session.addPhoto(SAME_RECEIPT, ScanCrop.Full)
+        advanceUntilIdle()
+        val viewModel = loaded(session = session)
+        val state = viewModel.state.value
+        assertTrue(rowsOf(viewModel, FIRST).all { it.duplicate == null })
+        val flagged = rowsOf(viewModel, SECOND).mapNotNull { it.duplicate }
+        assertEquals(6, flagged.size)
+        assertTrue(flagged.all { it.photoNumber == 1 && it.expense == null })
+        assertEquals(6, state.duplicateCount)
+        viewModel.skipAllDuplicates()
+        advanceUntilIdle()
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(5, fake.saved.single().size)
+    }
+
+    @Test
+    fun `a removed failed photo's file is deleted when its undo is gone, and kept while undo can bring it back`() =
+        runTest(dispatcher) {
+            val viewModel = loaded()
+            viewModel.removePhoto(THIRD)
+            advanceUntilIdle()
+            viewModel.undo()
+            advanceUntilIdle()
+            assertTrue(BLURRY_PHOTO !in images.discarded)
+            viewModel.removePhoto(THIRD)
+            viewModel.toggleIncluded(rowsOf(viewModel, FIRST).first().id)
+            advanceUntilIdle()
+            assertTrue(BLURRY_PHOTO in images.discarded)
+        }
+
+    @Test
+    fun `an Undo that times out deletes the removed photo's file`() = runTest(dispatcher) {
+        val viewModel = loaded()
+        viewModel.removePhoto(THIRD)
+        viewModel.undoExpired()
+        advanceUntilIdle()
+        assertTrue(BLURRY_PHOTO in images.discarded)
+        viewModel.undo()
+        advanceUntilIdle()
+        assertEquals(listOf(FIRST, SECOND), viewModel.state.value.photos.map { it.key })
+    }
+
+    @Test
+    fun `a photo removed while reading leaves its number out, the others keep theirs`() = runTest(dispatcher) {
+        val session = session()
+        images.gates[RECEIPT_PHOTO] = CompletableDeferred()
+        session.startBatch(RECEIPT_PHOTO, ScanCrop.Full)
+        session.addPhoto(TRANSFER_PHOTO, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(SAME_RECEIPT, ScanCrop.Full)
+        advanceUntilIdle()
+        assertTrue(session.remove(session.batch.value.shown[1].id))
+        images.gates.getValue(RECEIPT_PHOTO).complete(Unit)
+        advanceUntilIdle()
+        val viewModel = loaded(session = session)
+        assertEquals(listOf(1, 3), viewModel.state.value.photos.map { it.number })
+        assertEquals(listOf(FIRST, THIRD), viewModel.state.value.photos.map { it.key })
     }
 
     @Test

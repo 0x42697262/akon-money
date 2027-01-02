@@ -30,7 +30,7 @@ class NewTagActions(
 )
 
 @Immutable
-data class DuplicateUi(val expense: Expense, val choice: DuplicateChoice)
+data class DuplicateUi(val expense: Expense?, val choice: DuplicateChoice, val photoNumber: Int? = null)
 
 @Immutable
 data class ReviewRowUi(

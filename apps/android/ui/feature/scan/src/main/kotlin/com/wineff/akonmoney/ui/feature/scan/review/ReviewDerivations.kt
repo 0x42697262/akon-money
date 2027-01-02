@@ -4,6 +4,7 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
+import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.ScanAmount
 import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
@@ -123,18 +124,25 @@ internal class ReviewDerivations(
 
     private val duplicates =
         batch.filterNotNull()
-            .map { current -> current.ready.flatMap { duplicateQueries(it) } }
+            .map { current ->
+                current.photos.flatMap { photo ->
+                    photo.review?.let { review ->
+                        duplicateQueries(review).map { Triple(it.first, it.second, photo.number) }
+                    }
+                        .orEmpty()
+                }
+            }
             .distinctUntilChanged()
-            .mapLatest { queries -> findDuplicates(queries) }
-            .onStart { emit(emptyMap()) }
+            .mapLatest { queries -> findDuplicates(queries.map { it.first to it.second }) to findInBatch(queries) }
+            .onStart { emit(emptyMap<Long, Expense>() to emptyMap()) }
 
     val derived: Flow<ReviewDerived> =
-        combine(combine(notes, totals, duplicates, conversions, rateBook.rates, ::ReviewDerived), batchTotals) {
-                value,
-                all,
-            ->
-            value.copy(batchTotals = all)
-        }
+        combine(
+            combine(notes, totals, duplicates, conversions, rateBook.rates) { note, total, found, main, rate ->
+                ReviewDerived(note, total, found.first, main, rate, earlier = found.second)
+            },
+            batchTotals,
+        ) { value, all -> value.copy(batchTotals = all) }
 
     private fun duplicateQueries(current: SavedReview): List<Pair<Long, ScanDuplicateQuery>> = current.rows
         .filter { it.amountMinor > 0 }
@@ -148,6 +156,18 @@ internal class ReviewDerivations(
                     sharedNote = sharedNoteOf(current).ifEmpty { null },
                 )
         }
+
+    private suspend fun findInBatch(queries: List<Triple<Long, ScanDuplicateQuery, Int>>): Map<Long, Int> {
+        if (queries.map { it.third }.distinct().size < 2) return emptyMap()
+        return try {
+            scans.batchDuplicates(queries.map { it.second }, queries.map { it.third }).associate { found ->
+                queries[found.rowIndex].first to queries[found.earlierRow].third
+            }
+        } catch (error: DomainError) {
+            onError(error.code)
+            emptyMap()
+        }
+    }
 
     private suspend fun findDuplicates(queries: List<Pair<Long, ScanDuplicateQuery>>) = if (queries.isEmpty()) {
         emptyMap()

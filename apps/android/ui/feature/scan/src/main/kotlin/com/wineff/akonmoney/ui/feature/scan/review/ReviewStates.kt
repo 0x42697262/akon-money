@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.ui.feature.scan.review
 
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowKind
@@ -315,7 +316,7 @@ internal object ReviewStates {
             suggested = row.suggested,
             reason = row.reason.takeIf { row.suggested },
             newTag = row.payee?.takeIf { row.tagIds.isEmpty() && !row.dismissed && row.kind == ScanRowKind.Item },
-            duplicate = found?.takeIf { row.duplicate != DuplicateChoice.Kept }?.let { DuplicateUi(it, row.duplicate) },
+            duplicate = duplicateOf(inputs, row, found),
             noteShortened = row.customNote == null && inputs.derived.notes[row.id]?.shortened == true,
             selected = inputs.flags.selection?.contains(row.id) == true,
             conversion = conversionOf(inputs, row),
@@ -324,6 +325,16 @@ internal object ReviewStates {
             unsureMain = row.assumed,
             unsureUnrated = row.unrated,
         )
+    }
+
+    private fun duplicateOf(inputs: ReviewInputs, row: SavedRow, found: Expense?): DuplicateUi? {
+        val earlier = inputs.derived.earlier[row.id]
+        return when {
+            row.duplicate == DuplicateChoice.Kept -> null
+            found != null -> DuplicateUi(found, row.duplicate)
+            earlier != null -> DuplicateUi(null, row.duplicate, earlier)
+            else -> null
+        }
     }
 
     private fun headerDateOf(saved: List<SavedRow>): LocalDate? {
