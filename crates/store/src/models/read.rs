@@ -294,6 +294,23 @@ pub enum SuggestReason {
     Similar { note: String },
     /// A part of a past note is the receipt's store name ("note for every row").
     Store,
+    /// Decision 67: a tag named like a word of the payee or the note, merged with the tags that
+    /// usually go with it and the payee's learned tags. Every tag of the group carries the same
+    /// reason, whose parts say where its tags come from, in order.
+    Merged { parts: Vec<ReasonPart> },
+}
+
+/// One part of a merged reason (decision 67).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReasonPart {
+    /// The group's first tag is named like a word of the payee or the note ("your tag name").
+    TagName,
+    /// Tags on more than half of the named tag's last expenses, by name ("usually with CC
+    /// Payment").
+    Companions { tags: Vec<String> },
+    /// The payee's learned tags that the name and its companions leave out, as in
+    /// [`SuggestReason::LearnedPayee`].
+    LearnedPayee { payee: String, count: u32, set: bool },
 }
 
 /// One suggested tag, best first; `expense_id` is the past expense whose tags these are, for the

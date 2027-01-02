@@ -121,6 +121,7 @@ fn reason_name(reason: &SuggestReason) -> &'static str {
         SuggestReason::SameItem { .. } => "same item",
         SuggestReason::Similar { .. } => "similar",
         SuggestReason::Store => "store",
+        SuggestReason::Merged { .. } => "merged",
     }
 }
 
