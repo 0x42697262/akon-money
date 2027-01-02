@@ -240,6 +240,18 @@ fn the_add_button_style_is_device_only_and_never_captured() {
 }
 
 #[test]
+fn the_scan_progress_detail_and_review_layout_are_device_only_and_never_captured() {
+    let mut conn = signed_in();
+    store::write::app_state::put(&mut conn, "akon-money:scan-progress-detail:v1", "technical", now()).unwrap();
+    store::write::app_state::put(&mut conn, "akon-money:scan-review-layout:v1", "tabs", now()).unwrap();
+    assert_eq!(outbox_len(&conn), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE payload LIKE '%scan-progress-detail%'"), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM sync_entity WHERE payload LIKE '%scan-review-layout%'"), 0);
+    assert_eq!(count(&conn, "SELECT COUNT(*) FROM app_state WHERE key IN ('akon-money:scan-progress-detail:v1', 'akon-money:scan-review-layout:v1')"), 2);
+    assert_register_matches_tables(&conn);
+}
+
+#[test]
 fn the_scan_tag_suggestion_switch_still_syncs() {
     let mut conn = signed_in();
     store::write::app_state::put(&mut conn, "akon-money:scan-suggest-tags:v1", "false", now()).unwrap();
