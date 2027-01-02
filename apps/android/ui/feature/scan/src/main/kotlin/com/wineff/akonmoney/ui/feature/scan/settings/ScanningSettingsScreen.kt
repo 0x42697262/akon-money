@@ -23,7 +23,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wineff.akonmoney.domain.model.ScanSpeed
+import com.wineff.akonmoney.domain.scan.ScanDetail
 import com.wineff.akonmoney.domain.scan.ScanReader
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.AppBar
 import com.wineff.akonmoney.ui.core.components.Scaffold
@@ -50,6 +52,8 @@ class ScanningActions(
     val onBack: () -> Unit = {},
     val onSuggestTags: (Boolean) -> Unit = {},
     val onReader: (ScanReader) -> Unit = {},
+    val onDetail: (ScanDetail) -> Unit = {},
+    val onLayout: (ScanReviewLayout) -> Unit = {},
     val onTestSpeed: () -> Unit = {},
     val onDismissResult: () -> Unit = {},
 )
@@ -74,6 +78,8 @@ fun ScanningSettingsScreen() {
                 onBack = navigator::back,
                 onSuggestTags = viewModel::setSuggestTags,
                 onReader = viewModel::setReader,
+                onDetail = viewModel::setDetail,
+                onLayout = viewModel::setLayout,
                 onTestSpeed = viewModel::testSpeed,
                 onDismissResult = viewModel::dismissResult,
             )
@@ -100,6 +106,8 @@ fun ScanningSettingsContent(state: ScanningState, actions: ScanningActions, snac
                     modifier = Modifier.testTag(TestTags.SCANNING_SUGGEST_TAGS),
                 )
             }
+            item { DetailRow(state.settings.detail, actions.onDetail) }
+            item { LayoutRow(state.settings.layout, actions.onLayout) }
             item { PreferenceGroupHeader(title = stringResource(R.string.scanning_group_reader)) }
             item { ReaderRow(state.settings.reader, actions.onReader) }
             item { PreferenceGroupHeader(title = stringResource(R.string.scanning_group_phone)) }
@@ -140,6 +148,59 @@ private fun ReaderRow(reader: ScanReader, onReader: (ScanReader) -> Unit) {
             icon = null,
             entries = entries,
             onValueChange = onReader,
+        )
+    }
+}
+
+@Composable
+private fun DetailRow(detail: ScanDetail, onDetail: (ScanDetail) -> Unit) {
+    val entries =
+        mapOf(
+            ScanDetail.Minimal to stringResource(R.string.scanning_detail_minimal),
+            ScanDetail.Standard to stringResource(R.string.scanning_detail_standard),
+            ScanDetail.Detailed to stringResource(R.string.scanning_detail_detailed),
+            ScanDetail.Technical to stringResource(R.string.scanning_detail_technical),
+        )
+    val subtitle =
+        when (detail) {
+            ScanDetail.Minimal -> R.string.scanning_detail_minimal_text
+            ScanDetail.Standard -> R.string.scanning_detail_standard_text
+            ScanDetail.Detailed -> R.string.scanning_detail_detailed_text
+            ScanDetail.Technical -> R.string.scanning_detail_technical_text
+        }
+    Row(modifier = Modifier.testTag(TestTags.SCANNING_DETAIL)) {
+        ListPreferenceWidget(
+            value = detail,
+            title = stringResource(R.string.scanning_detail),
+            subtitle = stringResource(subtitle),
+            icon = null,
+            entries = entries,
+            onValueChange = onDetail,
+        )
+    }
+}
+
+@Composable
+private fun LayoutRow(layout: ScanReviewLayout, onLayout: (ScanReviewLayout) -> Unit) {
+    val entries =
+        mapOf(
+            ScanReviewLayout.Sections to stringResource(R.string.scanning_layout_sections),
+            ScanReviewLayout.Tabs to stringResource(R.string.scanning_layout_tabs),
+        )
+    val subtitle =
+        if (layout == ScanReviewLayout.Sections) {
+            R.string.scanning_layout_sections_text
+        } else {
+            R.string.scanning_layout_tabs_text
+        }
+    Row(modifier = Modifier.testTag(TestTags.SCANNING_LAYOUT)) {
+        ListPreferenceWidget(
+            value = layout,
+            title = stringResource(R.string.scanning_layout),
+            subtitle = stringResource(subtitle),
+            icon = null,
+            entries = entries,
+            onValueChange = onLayout,
         )
     }
 }

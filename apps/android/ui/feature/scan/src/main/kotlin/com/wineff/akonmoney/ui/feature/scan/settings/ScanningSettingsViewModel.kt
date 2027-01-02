@@ -7,7 +7,9 @@ import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.ScanSpeed
 import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
+import com.wineff.akonmoney.domain.scan.ScanDetail
 import com.wineff.akonmoney.domain.scan.ScanReader
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
@@ -54,6 +56,10 @@ class ScanningSettingsViewModel(private val settings: ScanSettingsRepository, pr
     fun setSuggestTags(enabled: Boolean) = launchCatching { settings.setSuggestTags(enabled) }
 
     fun setReader(reader: ScanReader) = launchCatching { settings.setReader(reader) }
+
+    fun setDetail(detail: ScanDetail) = launchCatching { settings.setDetail(detail) }
+
+    fun setLayout(layout: ScanReviewLayout) = launchCatching { settings.setLayout(layout) }
 
     fun testSpeed() {
         if (testing.value) return
