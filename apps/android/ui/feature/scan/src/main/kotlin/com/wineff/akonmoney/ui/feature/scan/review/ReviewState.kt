@@ -137,6 +137,7 @@ data class ReviewState(
     val discountSeen: Boolean = false,
     val problems: List<ScanProblem> = emptyList(),
     val duplicateCount: Int = 0,
+    val batchDuplicateCount: Int = 0,
     val untaggedCount: Int = 0,
     val selecting: Boolean = false,
     val selectedCount: Int = 0,

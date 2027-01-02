@@ -339,6 +339,17 @@ class MultiScanScreenshotTest {
 
     @Test
     fun reviewSectionsDuplicate() = capture("review-sections-duplicate") {
+        Review(duplicateState())
+    }
+
+    @Test
+    fun `a row only on another photo is summed up as also on another photo, not as already added`() {
+        composeRule.setContent { AkonTheme { Review(duplicateState()) } }
+        composeRule.onNodeWithText("1 row is also on another photo.").assertExists()
+        composeRule.onAllNodesWithText("1 row looks already added.").assertCountEquals(0)
+    }
+
+    private fun duplicateState(): ReviewState {
         val state = batchState()
         val flagged =
             state.photos.map { photo ->
@@ -349,10 +360,16 @@ class MultiScanScreenshotTest {
                     val rows = section?.rows.orEmpty().map {
                         it.copy(duplicate = DuplicateUi(null, DuplicateChoice.Open, 1))
                     }
-                    photo.copy(section = section?.copy(rows = rows, duplicateCount = rows.size))
+                    photo.copy(
+                        section = section?.copy(
+                            rows = rows,
+                            duplicateCount = rows.size,
+                            batchDuplicateCount = rows.size,
+                        ),
+                    )
                 }
             }
-        Review(state.copy(photos = flagged, duplicateCount = 1))
+        return state.copy(photos = flagged, duplicateCount = 1, batchDuplicateCount = 1)
     }
 
     @Test

@@ -87,6 +87,7 @@ internal object ReviewStates {
             sharedNoteMax = inputs.sharedMax,
             rows = rows,
             duplicateCount = built.sumOf { it.duplicateCount },
+            batchDuplicateCount = built.sumOf { it.batchDuplicateCount },
             untaggedCount = built.sumOf { it.untaggedCount },
             selecting = inputs.flags.selection != null,
             selectedCount = inputs.flags.selection?.size ?: 0,
@@ -186,6 +187,10 @@ internal object ReviewStates {
             discountSeen = review.discountSeen,
             problems = review.problems.filter { it in NOTICES && (it != ScanProblem.Unreadable || rows.isNotEmpty()) },
             duplicateCount = rows.count { it.duplicate?.choice == DuplicateChoice.Open },
+            batchDuplicateCount = rows.count {
+                it.duplicate?.choice == DuplicateChoice.Open &&
+                    it.duplicate.expense == null
+            },
             untaggedCount = saved.count { it.tagIds.isEmpty() },
             selecting = inputs.flags.selection != null,
             selectedCount = inputs.flags.selection?.size ?: 0,

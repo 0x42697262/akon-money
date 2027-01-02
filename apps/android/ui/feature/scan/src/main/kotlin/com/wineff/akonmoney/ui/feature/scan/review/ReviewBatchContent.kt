@@ -220,7 +220,7 @@ private fun BatchHeader(state: ReviewState, actions: ReviewActions) {
         if (state.duplicateCount > 0) {
             Banner(
                 icon = ScanIcons.Warning,
-                text = pluralStringResource(R.plurals.review_duplicates, state.duplicateCount, state.duplicateCount),
+                text = duplicateSummary(state),
                 warm = true,
                 action = stringResource(R.string.review_skip_all),
                 onAction = actions.onSkipAll,

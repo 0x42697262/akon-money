@@ -311,7 +311,7 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
         if (state.duplicateCount > 0) {
             Banner(
                 icon = ScanIcons.Warning,
-                text = pluralStringResource(R.plurals.review_duplicates, state.duplicateCount, state.duplicateCount),
+                text = duplicateSummary(state),
                 warm = true,
                 action = stringResource(R.string.review_skip_all),
                 onAction = actions.onSkipAll,
@@ -322,6 +322,16 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
             Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
         }
     }
+}
+
+@Composable
+internal fun duplicateSummary(state: ReviewState): String {
+    val batch = state.batchDuplicateCount
+    val saved = state.duplicateCount - batch
+    return listOfNotNull(
+        saved.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.review_duplicates, it, it) },
+        batch.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.review_duplicates_batch, it, it) },
+    ).joinToString(SENTENCE_SPACE)
 }
 
 @Composable
@@ -534,5 +544,6 @@ private const val ADD_KEY = "add"
 private const val NOT_USED_KEY = "not-used"
 private const val FOOTER_KEY = "footer"
 internal const val NOTE_DOT = " · "
+private const val SENTENCE_SPACE = " "
 internal const val LEADING_ITEMS = 2
 internal const val WARM_ALPHA = 0.12f

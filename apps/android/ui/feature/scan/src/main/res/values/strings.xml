@@ -159,6 +159,10 @@
         <item quantity="one">%d row looks already added.</item>
         <item quantity="other">%d rows look already added.</item>
     </plurals>
+    <plurals name="review_duplicates_batch">
+        <item quantity="one">%d row is also on another photo.</item>
+        <item quantity="other">%d rows are also on another photo.</item>
+    </plurals>
     <string name="review_skip_all">Skip all duplicates</string>
     <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
     <string name="review_problem_several">This photo may hold more than one receipt. Check every row.</string>
