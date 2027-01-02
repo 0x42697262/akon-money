@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -132,6 +133,7 @@ fun ScanCaptureScreen(route: Route.ScanCapture) {
     CaptureEffects(viewModel, launchers)
     BackHandler(onBack = viewModel::leave)
     val actions = rememberCaptureActions(viewModel, imageCapture, launchers, route.target)
+    if (state.lostPhotos > 0) LostPhotosDialog(state.lostPhotos, viewModel::dismissLost)
     when (val step = state.step) {
         CaptureStep.Camera -> CameraContent(imageCapture, actions, state.added)
 
@@ -144,6 +146,16 @@ fun ScanCaptureScreen(route: Route.ScanCapture) {
 
         is CaptureStep.Failed -> CaptureFailedContent(state.source, step.code, viewModel::retake, viewModel::leave)
     }
+}
+
+@Composable
+private fun LostPhotosDialog(count: Int, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.capture_lost_title)) },
+        text = { Text(text = pluralStringResource(R.plurals.capture_lost_text, count, count)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(text = stringResource(R.string.capture_lost_ok)) } },
+    )
 }
 
 @Composable

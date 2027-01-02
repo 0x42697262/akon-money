@@ -300,9 +300,15 @@ private fun Steps(photo: ProcessingPhotoUi, detail: ScanDetail) {
 
         photo.status == PhotoStatus.Done && detail == ScanDetail.Detailed -> {
             val lines = photo.lines ?: 0
+            val read =
+                if (photo.tagsFromHistory) {
+                    R.plurals.processing_photo_read_in_tags
+                } else {
+                    R.plurals.processing_photo_read_in
+                }
             Text(
                 text = pluralStringResource(
-                    R.plurals.processing_photo_read_in,
+                    read,
                     lines,
                     seconds(photo.readMillis ?: 0L),
                     lines,
@@ -412,18 +418,21 @@ private fun doneLines(timings: ScanTimings): List<String> {
 @Composable
 private fun failedLines(timings: ScanTimings): List<String> {
     val ocr = timings.ocr
-    return listOfNotNull(
-        ocr?.let {
+    val median = timings.median
+    val below = timings.unreadableBelow
+    val reading =
+        if (median != null && below != null) {
             stringResource(
-                R.string.processing_tech_times_reading,
-                seconds(it.prepMillis),
-                seconds(it.detectMillis),
-                seconds(it.recognizeMillis),
+                R.string.processing_tech_blurry,
+                ocr?.let { seconds(it.detectMillis) } ?: stringResource(R.string.processing_tech_unknown),
+                timings.lines,
+                confidence(median),
+                confidence(below),
             )
-        },
-        stringResource(R.string.processing_tech_failed, timings.lines, confidence(timings.meanConfidence)),
-        ocr?.let { modelLine(it.model, it.threads) },
-    )
+        } else {
+            stringResource(R.string.processing_tech_failed, timings.lines, confidence(timings.meanConfidence))
+        }
+    return listOfNotNull(reading, ocr?.let { sizeModelLine(it) })
 }
 
 @Composable
@@ -436,9 +445,27 @@ private fun readingLines(photo: ProcessingPhotoUi): List<String>? {
             seconds(ocr.detectMillis),
             seconds(ocr.recognizeMillis),
         ),
-        modelLine(ocr.model, ocr.threads),
+        sizeModelLine(ocr),
     )
 }
+
+@Composable
+private fun sizeModelLine(ocr: OcrStats): String = stringResource(
+    R.string.processing_tech_size_model,
+    ocr.sourceWidth,
+    ocr.sourceHeight,
+    ocr.detectorSide,
+    stringResource(
+        if (ocr.model ==
+            OcrModel.Small
+        ) {
+            R.string.processing_model_small
+        } else {
+            R.string.processing_model_tiny
+        },
+    ),
+    ocr.threads,
+)
 
 @Composable
 private fun sizeLine(ocr: OcrStats, timings: ScanTimings): String = stringResource(

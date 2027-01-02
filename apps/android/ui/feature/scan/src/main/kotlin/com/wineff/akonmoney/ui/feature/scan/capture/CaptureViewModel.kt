@@ -50,6 +50,7 @@ data class CaptureState(
     val total: Int = 1,
     val added: Int = 0,
     val canTakeAnother: Boolean = false,
+    val lostPhotos: Int = 0,
 )
 
 sealed interface CaptureEvent {
@@ -86,20 +87,30 @@ class CaptureViewModel(
     private val target: String? = null,
 ) : ViewModel() {
     private var saved: SavedCapture? = savedState[ScanConstants.CAPTURE_KEY]
-    private val queue = MutableStateFlow(savedState[ScanConstants.CAPTURE_QUEUE_KEY] ?: SavedQueue(ArrayList(), 0, 1))
+    private val restored: Pair<SavedQueue, Int> = restoredQueue()
+    private val queue = MutableStateFlow(restored.first)
+    private val lost = MutableStateFlow(restored.second)
     private val step = MutableStateFlow(initialStep(cameraAllowed))
     private val eventChannel = Channel<CaptureEvent>(Channel.BUFFERED)
-    private val current = MutableStateFlow(stateOf(step.value, queue.value))
+    private val current = MutableStateFlow(stateOf(step.value, queue.value, lost.value))
 
     val state: StateFlow<CaptureState> = current.asStateFlow()
     val events: Flow<CaptureEvent> = eventChannel.receiveAsFlow()
 
     init {
-        viewModelScope.launch { combine(step, queue, ::stateOf).collect { current.value = it } }
+        viewModelScope.launch { combine(step, queue, lost, ::stateOf).collect { current.value = it } }
         saved?.photo?.let { photo -> load(photo, cornersOf(saved), saved?.quarterTurns ?: 0) }
     }
 
-    private fun stateOf(value: CaptureStep, pending: SavedQueue) = CaptureState(
+    private fun restoredQueue(): Pair<SavedQueue, Int> {
+        val saved = savedState[ScanConstants.CAPTURE_QUEUE_KEY] ?: SavedQueue(ArrayList(), 0, 1)
+        if (target != null || saved.added == 0 || session.batch.value.shown.isNotEmpty()) return saved to 0
+        val kept = SavedQueue(saved.queue, 0, maxOf(1, saved.total - saved.added))
+        savedState[ScanConstants.CAPTURE_QUEUE_KEY] = kept
+        return kept to saved.added
+    }
+
+    private fun stateOf(value: CaptureStep, pending: SavedQueue, lostPhotos: Int) = CaptureState(
         source = source,
         step = value,
         position = pending.added + 1,
@@ -107,6 +118,7 @@ class CaptureViewModel(
         added = pending.added,
         canTakeAnother =
         source == ScanSource.Camera && target == null && pending.added + 1 < ScanBatchLimits.MAX_PHOTOS,
+        lostPhotos = lostPhotos,
     )
 
     private fun initialStep(cameraAllowed: Boolean): CaptureStep = when {
@@ -203,6 +215,10 @@ class CaptureViewModel(
         }
         rememberQueue(pending.copy(added = pending.added + 1))
         viewModelScope.launch { eventChannel.send(if (target == null) CaptureEvent.Processing else CaptureEvent.Close) }
+    }
+
+    fun dismissLost() {
+        lost.value = 0
     }
 
     fun takeAnother() {

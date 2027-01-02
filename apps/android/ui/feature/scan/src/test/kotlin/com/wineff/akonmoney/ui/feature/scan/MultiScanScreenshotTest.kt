@@ -6,10 +6,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.OcrModel
@@ -56,6 +60,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 private const val LARGE_TEXT = 2f
 private const val LARGE_QUALIFIERS = "w360dp-h1600dp-xhdpi"
@@ -86,6 +91,8 @@ private fun paper(seed: Int): ScanPreview = ScanPreview(
 
 private val DONE_TIMINGS =
     ScanTimings(OcrStats(1600, 2400, 736, 300, 900, 700, OcrModel.Small, 4), 38, 0.94, 100, 100)
+private val BLURRY_TIMINGS =
+    ScanTimings(OcrStats(1200, 1600, 736, 300, 700, 200, OcrModel.Small, 4), 3, 0.38, 20, null, 0.41, 0.5)
 private val READING_OCR = OcrStats(1080, 2400, 736, 300, 800, 600, OcrModel.Small, 4)
 
 private fun readingState(detail: ScanDetail) = ProcessingState(
@@ -107,6 +114,7 @@ private fun readingState(detail: ScanDetail) = ProcessingState(
             readMillis = 2_100,
             timings = DONE_TIMINGS,
             removable = true,
+            tagsFromHistory = true,
         ),
         ProcessingPhotoUi(
             2,
@@ -140,8 +148,14 @@ private fun doneReading() = readingState(ScanDetail.Detailed).let { state ->
                 readMillis = 1_600,
                 lines = 14,
                 removable = false,
+                timings = ScanTimings(READING_OCR, 14, 0.92, 100, 100),
             ),
-            state.photos[2].copy(status = PhotoStatus.Failed, failure = ScanFailure.Unreadable, removable = false),
+            state.photos[2].copy(
+                status = PhotoStatus.Failed,
+                failure = ScanFailure.Unreadable,
+                removable = false,
+                timings = BLURRY_TIMINGS,
+            ),
             state.photos[3].copy(
                 status = PhotoStatus.Done,
                 rows = 2,
@@ -439,6 +453,34 @@ class MultiScanScreenshotTest {
         composeRule.onNodeWithTag(TestTags.SCAN_REVIEW_PHOTO_MENU_PREFIX + 2).performClick()
         composeRule.onNodeWithTag(TestTags.SCAN_REVIEW_PHOTO_REMOVE).performClick()
         assertEquals(listOf("photo-2"), removed)
+    }
+
+    @Test
+    fun `the screen reader reads a photo's number once, not again for its thumbnail`() {
+        composeRule.setContent { AkonTheme { Reading(readingState(ScanDetail.Standard)) } }
+        composeRule.onAllNodesWithContentDescription("Photo 3").assertCountEquals(0)
+        composeRule.onNodeWithText("Photo 3").assertExists()
+    }
+
+    @Test
+    @Config(fontScale = LARGE_TEXT, qualifiers = LARGE_QUALIFIERS)
+    fun `at 200 percent a row title breaks between words, never inside one`() {
+        composeRule.setContent { AkonTheme { Review(batchState()) } }
+        val node = composeRule.onNodeWithText("Payment · ZED").fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        (0 until layout.lineCount - 1).forEach { line ->
+            val end = layout.getLineEnd(line)
+            val atSpace = text.getOrNull(end - 1)?.isWhitespace() == true || text.getOrNull(end)?.isWhitespace() == true
+            assertTrue(atSpace, "line $line ends inside a word: \"${text.substring(0, end)}|${text.substring(end)}\"")
+        }
+    }
+
+    @Test
+    fun readingTechnicalDone() = capture("reading-technical-done") {
+        Reading(doneReading().copy(detail = ScanDetail.Technical))
     }
 
     @Composable

@@ -36,6 +36,7 @@ private const val THREE = "/cache/scan/capture-3.jpg"
 private class SteppedImages(private val inner: FakeImages = FakeImages()) : ScanImages by inner {
     val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
     var onRead: () -> Unit = {}
+    val discarded get() = inner.discarded
 
     override suspend fun read(
         source: String,
@@ -151,6 +152,30 @@ class ProcessingBatchTest {
         advanceUntilIdle()
         assertEquals(listOf(1, 2, 3), viewModel.state.value.photos.map { it.number })
         images.gates.getValue(ONE).complete(Unit)
+    }
+
+    @Test
+    fun `a removed photo whose Undo timed out is deleted and stays out`() = runTest(dispatcher) {
+        images.gates[ONE] = CompletableDeferred()
+        val session = three()
+        val viewModel = processing(session)
+        advanceUntilIdle()
+        val third = viewModel.state.value.photos[2]
+        viewModel.remove(third.id)
+        viewModel.expireRemoval(third.id)
+        advanceUntilIdle()
+        assertTrue(THREE in images.discarded)
+        viewModel.undoRemove(third.id)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), viewModel.state.value.photos.map { it.number })
+        images.gates.getValue(ONE).complete(Unit)
+    }
+
+    @Test
+    fun `a finished photo says its tags came from your history when they did`() = runTest(dispatcher) {
+        val viewModel = processing(three())
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.photos.all { it.tagsFromHistory })
     }
 
     @Test

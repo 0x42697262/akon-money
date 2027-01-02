@@ -6,6 +6,7 @@ import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.scan.ScanBatchLimits
 import com.wineff.akonmoney.domain.scan.ScanImages
+import com.wineff.akonmoney.domain.scan.ScanNotifications
 import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.ui.core.navigation.ScanSource
@@ -60,8 +61,21 @@ class MultiCaptureTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.session() =
-        ScanSession(images, scans, FakeSettings(), { "PHP" }, QuietNotifications, this) { 0L }
+    private val announced = mutableListOf<String>()
+    private val notifications =
+        object : ScanNotifications {
+            override fun ready(rows: Int) {
+                announced += "ready:$rows"
+            }
+
+            override fun failed() {
+                announced += "failed"
+            }
+
+            override fun clear() = Unit
+        }
+
+    private fun TestScope.session() = ScanSession(images, scans, FakeSettings(), { "PHP" }, notifications, this) { 0L }
 
     private fun TestScope.capture(
         source: ScanSource,
@@ -176,5 +190,66 @@ class MultiCaptureTest {
         assertIs<CaptureStep.Crop>(restored.state.value.step)
         assertEquals(2 to 3, restored.state.value.position to restored.state.value.total)
         assertEquals(1, restored.state.value.added)
+    }
+
+    @Test
+    fun `photos handed over before the app was closed are named as gone, never silently dropped`() =
+        runTest(dispatcher) {
+            val saved = SavedStateHandle()
+            val first = capture(ScanSource.Gallery, session(), saved)
+            first.onPickedMany(picked(3))
+            advanceUntilIdle()
+            first.use()
+            advanceUntilIdle()
+            val fresh = session()
+            val restored = capture(ScanSource.Gallery, fresh, saved.afterProcessDeath())
+            advanceUntilIdle()
+            val state = restored.state.value
+            assertEquals(1, state.lostPhotos)
+            assertEquals(0, state.added)
+            assertEquals(1 to 2, state.position to state.total)
+            restored.use()
+            advanceUntilIdle()
+            restored.events.test {
+                restored.use()
+                assertEquals(CaptureEvent.Processing, awaitItem())
+            }
+            advanceUntilIdle()
+            assertEquals(2, fresh.batch.value.shown.size)
+            restored.dismissLost()
+            advanceUntilIdle()
+            assertEquals(0, restored.state.value.lostPhotos)
+        }
+
+    @Test
+    fun `a photo taken before the app was closed is named as gone too`() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val first = capture(ScanSource.Camera, session(), saved)
+        first.onCaptured(SHOT)
+        advanceUntilIdle()
+        first.takeAnother()
+        advanceUntilIdle()
+        val restored = capture(ScanSource.Camera, session(), saved.afterProcessDeath())
+        advanceUntilIdle()
+        assertEquals(1, restored.state.value.lostPhotos)
+        assertEquals(0, restored.state.value.added)
+        assertEquals(CaptureStep.Camera, restored.state.value.step)
+    }
+
+    @Test
+    fun `nothing is announced while the second picked photo is still being cropped`() = runTest(dispatcher) {
+        val session = session()
+        val viewModel = capture(ScanSource.Gallery, session)
+        viewModel.onPickedMany(picked(2))
+        advanceUntilIdle()
+        viewModel.use()
+        advanceUntilIdle()
+        assertEquals(listOf(picked(2).first()), images.started)
+        assertFalse(session.batch.value.finished)
+        assertTrue(announced.isEmpty(), "$announced")
+        viewModel.use()
+        advanceUntilIdle()
+        assertTrue(session.batch.value.finished)
+        assertEquals(listOf("ready:12"), announced)
     }
 }

@@ -148,7 +148,11 @@ private fun ProcessingEvents(viewModel: ProcessingViewModel, snackbarHostState: 
                             actionLabel = resources.getString(R.string.processing_undo),
                             duration = SnackbarDuration.Short,
                         )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove(event.id)
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.undoRemove(event.id)
+                    } else {
+                        viewModel.expireRemoval(event.id)
+                    }
                 }
             }
         }

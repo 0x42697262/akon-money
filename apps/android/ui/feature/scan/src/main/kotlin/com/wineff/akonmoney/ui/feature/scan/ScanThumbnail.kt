@@ -16,9 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanPreview
@@ -34,14 +32,13 @@ object ThumbnailSizes {
 
 @Composable
 fun ScanThumbnail(preview: ScanPreview?, number: Int, size: DpSize, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.processing_thumbnail, number)
     Box(
         modifier =
         modifier
             .size(size)
             .clip(ThumbShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .semantics { contentDescription = label },
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.BottomCenter,
     ) {
         if (preview != null) {

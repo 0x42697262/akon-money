@@ -51,6 +51,7 @@ data class ProcessingPhotoUi(
     val timings: ScanTimings? = null,
     val secondsLeft: Int? = null,
     val removable: Boolean = false,
+    val tagsFromHistory: Boolean = false,
 )
 
 @Immutable
@@ -144,6 +145,8 @@ class ProcessingViewModel(
 
     fun undoRemove(id: Long) = session.restore(id)
 
+    fun expireRemoval(id: Long) = session.expire(id)
+
     fun dismissFailure() = session.dismissFailure()
 
     override fun onCleared() {
@@ -152,7 +155,9 @@ class ProcessingViewModel(
 
     private fun stateOf(batch: ScanBatch, detail: ScanDetail): ProcessingState {
         val all = batch.photos.filter { it.target == null }
-        val numbers = all.mapIndexed { index, photo -> photo.id to index + 1 }.toMap()
+        val numbers = all.mapIndexed { index, photo ->
+            photo.id to (photo.number.takeIf { it > 0 } ?: (index + 1))
+        }.toMap()
         val shown = batch.shown
         val photos = shown.map { photoUi(it, numbers.getValue(it.id), batch) }
         val single = shown.singleOrNull()?.state
@@ -225,6 +230,7 @@ class ProcessingViewModel(
                     date = parse.date ?: parse.rows.mapNotNull { it.date }.distinct().singleOrNull(),
                     readMillis = state.millis,
                     timings = state.timings,
+                    tagsFromHistory = state.result.suggestions.any { it.isNotEmpty() },
                 )
             }
 
