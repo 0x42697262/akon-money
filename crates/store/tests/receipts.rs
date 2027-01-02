@@ -45,7 +45,11 @@ fn flagged(found: &[store::models::Duplicate]) -> Vec<(usize, i64, DuplicateMatc
 }
 
 fn in_batch(rows: &[DuplicateQuery], photos: &[u32]) -> Vec<(usize, usize, DuplicateMatch)> {
-    receipt_matches::within_batch(rows, photos, "PHP", &manila())
+    in_batch_kept(rows, photos, &vec![true; rows.len()])
+}
+
+fn in_batch_kept(rows: &[DuplicateQuery], photos: &[u32], kept: &[bool]) -> Vec<(usize, usize, DuplicateMatch)> {
+    receipt_matches::within_batch(rows, photos, kept, "PHP", &manila())
         .unwrap()
         .iter()
         .map(|BatchDuplicate { row_index, matched, earlier_row }| (*row_index, *earlier_row, *matched))
@@ -69,6 +73,23 @@ fn a_row_like_one_of_an_earlier_photo_in_the_same_batch_is_flagged_by_the_same_r
         in_batch(&rows, &photos),
         [(2, 0, DuplicateMatch::Likely), (3, 1, DuplicateMatch::Possible), (7, 2, DuplicateMatch::Likely)]
     );
+}
+
+#[test]
+fn only_an_earlier_row_that_will_be_saved_is_a_candidate() {
+    let adobo = || from_store(39_000, "2026-12-28", "Kusina Verde", "CHKN ADOBO");
+    let rows = [adobo(), adobo(), adobo()];
+    assert_eq!(
+        in_batch_kept(&rows, &[0, 1, 2], &[true, true, true]),
+        [(1, 0, DuplicateMatch::Likely), (2, 1, DuplicateMatch::Likely)]
+    );
+    assert_eq!(
+        in_batch_kept(&rows, &[0, 1, 2], &[true, false, true]),
+        [(1, 0, DuplicateMatch::Likely), (2, 0, DuplicateMatch::Likely)]
+    );
+    assert_eq!(in_batch_kept(&rows, &[0, 1, 2], &[false, true, true]), [(2, 1, DuplicateMatch::Likely)]);
+    assert!(in_batch_kept(&rows, &[0, 1, 2], &[false, false, true]).is_empty());
+    assert!(in_batch_kept(&rows[..2], &[0, 1], &[false]).is_empty(), "a row without a flag is never a candidate");
 }
 
 #[test]

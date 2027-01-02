@@ -179,13 +179,24 @@ fn a_batch_flags_a_row_like_an_earlier_photo_s_row_and_reads_a_blurry_page() {
                 row("HALO-HALO", None),
             ],
             vec![0, 1, 1],
+            vec![true, true, true],
             MANILA.into(),
         )
         .unwrap();
     assert_eq!(found, [BatchDuplicateOut { row_index: 1, matched: DuplicateMatchOut::Likely, earlier_row: 0 }]);
+    let unchecked = store
+        .find_duplicates_in_batch(
+            vec![row("CHKN ADOBO", Some("Kusina Verde")), row("CHKN ADOBO", Some("Kusina Verde"))],
+            vec![0, 1],
+            vec![false, true],
+            MANILA.into(),
+        )
+        .unwrap();
+    assert!(unchecked.is_empty(), "an unchecked earlier copy is not a candidate");
     let refused = store.find_duplicates_in_batch(
         vec![DuplicateQueryInput { amount_minor: 0, ..row("CHKN ADOBO", None) }],
         vec![0],
+        vec![true],
         MANILA.into(),
     );
     assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);

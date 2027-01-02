@@ -939,18 +939,20 @@ impl Store {
 
     /// The rows of a batch of photos that look like a row of an earlier photo of the same batch
     /// (`photos[i]` is row i's photo; rows without a photo are never matched), by the same rule as
-    /// [`Store::find_duplicates`]. An amount of 0 or less is `AmountNotPositive`.
+    /// [`Store::find_duplicates`]; only an earlier row with `candidates[i]` (it will be saved) is
+    /// matched. An amount of 0 or less is `AmountNotPositive`.
     pub fn find_duplicates_in_batch(
         &self,
         rows: Vec<DuplicateQueryInput>,
         photos: Vec<u32>,
+        candidates: Vec<bool>,
         zone_id: String,
     ) -> Result<Vec<BatchDuplicateOut>, FfiError> {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
         let main = store::write::currency::main_currency(&conn)?.code;
         let queries = duplicate_queries(rows)?;
-        Ok(store::read::receipt_matches::within_batch(&queries, &photos, main, &zone)?
+        Ok(store::read::receipt_matches::within_batch(&queries, &photos, &candidates, main, &zone)?
             .into_iter()
             .map(|duplicate| BatchDuplicateOut {
                 row_index: u32::try_from(duplicate.row_index).unwrap_or(u32::MAX),

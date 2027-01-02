@@ -106,10 +106,13 @@ pub fn duplicates(conn: &Connection, rows: &[DuplicateQuery], zone: &DeviceZone)
 
 /// The rows of a batch of photos that look like a row of an EARLIER photo of the same batch
 /// (`photos[i]` is row i's photo; the same rule as [`duplicates`], the earlier row taking the place
-/// of a saved expense), each with that earlier row, in row order. `main` is the main currency.
+/// of a saved expense), each with that earlier row, in row order. Only an earlier row that will be
+/// saved (`candidates[i]`, checked and not skipped) is matched, so a flag never points at a copy
+/// that is not kept. `main` is the main currency.
 pub fn within_batch(
     rows: &[DuplicateQuery],
     photos: &[u32],
+    candidates: &[bool],
     main: &str,
     zone: &DeviceZone,
 ) -> Result<Vec<BatchDuplicate>, StoreError> {
@@ -142,7 +145,12 @@ pub fn within_batch(
         let best = seen
             .iter()
             .enumerate()
-            .filter(|(_, other)| other.photo < mine.photo && other.code == mine.code && other.amount == mine.amount)
+            .filter(|(index, other)| {
+                candidates.get(*index).copied().unwrap_or(false)
+                    && other.photo < mine.photo
+                    && other.code == mine.code
+                    && other.amount == mine.amount
+            })
             .filter_map(|(index, other)| {
                 let gap = other.date.signed_duration_since(mine.date).num_days().checked_abs()?;
                 if gap > DUPLICATE_WINDOW_DAYS {
