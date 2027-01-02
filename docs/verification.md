@@ -310,8 +310,11 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   **Standard** "Photo 2 of 4 · about N s left" and one line per photo; **Detailed** (the default) the
   current photo's steps (Preparing the photo, Finding text · N lines, Understanding rows, Matching
   your tags) and "About N s left for this photo", finished photos "✓ 2 expenses · <store>" and "Read
-  in 2.1 s · 38 lines"; **Technical** also the grey box (prep, detect, recognize, parse and tags
-  seconds; "1600×2400 → 736 px · 38 lines · mean conf 0.94"; "PP-OCRv6 small · 4 threads · CPU").
+  in 2.1 s · 38 lines · tags from your history"; **Technical** also the grey box (prep, detect,
+  recognize, parse and tags seconds; "1600×2400 → 736 px · 38 lines · mean conf 0.94"; "PP-OCRv6
+  small · 4 threads · CPU"; for the photo being read "1080×2400 → 736 px · PP-OCRv6 small · 4
+  threads"; for a blurry photo "detect 0.7 s · 3 lines · median conf 0.41 < 0.50 (blurry)").
+  TalkBack reads "Photo 3" once per photo, not again for its thumbnail.
   The seconds left shrink as photos finish. Nothing of this appears in Settings → Debug log.
 - [ ] ✕ on a waiting photo: it disappears, "Photo 3 removed" with **Undo**; Undo brings it back and
   it is read. The photo being read has no ✕. Removing the only photo left cancels the scan.
@@ -333,6 +336,16 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   notes, folds and failed cards are kept; the thumbnails show their numbers after the app was
   killed. On the emulator, put the app in the background while reading and run
   `adb shell am kill com.wineff.akonmoney.next`, then reopen it: "The reading stopped", nothing saved.
+- [ ] Two photos of the same receipt in one batch: every row of photo 2 says "Looks like the same
+  expense as on photo 1" with **Skip** / **Keep both**; **Skip all** then saves only photo 1's rows.
+- [ ] Remove photo 1 of three (⋮), then **Retry** photo 3: every row opens its own expense in the
+  editor and a change lands only on that row; the list scrolls without a crash in both layouts.
+- [ ] Remove photo 2 while reading: the review shows "Photo 1" and "Photo 3".
+- [ ] On the emulator, pick 3 photos, crop the first, then `adb shell am kill com.wineff.akonmoney.next`
+  while the app is in the background and reopen it: "Some photos weren't kept" names the photo
+  already added; the other two continue as "Photo 1 of 2".
+- [ ] A single blurry camera photo: after the failure screen the app's cache holds no photo. In a
+  batch, **Skip** a blurry photo and let the Undo snackbar time out: its file is gone.
 - [ ] After saving or discarding, the app's cache has no photo left.
 - [ ] Two phones signed in: changing **Progress detail** or **Review of several photos** on one
   leaves the other's choice.

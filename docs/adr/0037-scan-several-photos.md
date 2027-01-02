@@ -29,9 +29,12 @@ export's Share button was a word next to the Save button (decision 64).
   frees its models after every photo (as before). A photo is read as soon as its crop is confirmed,
   while the next one is cropped. `start()` keeps the single-photo behavior.
 - **Photos on disk.** Nothing new is written. A camera photo lives in `cacheDir/scan` until it is
-  read, as before; a failed photo of a batch keeps its file until the review ends so **Retry** can
-  read it again, and every such file is deleted when the review is saved or discarded, when a new
-  scan starts, and on the next start of the app (ADR 0032). Thumbnails are small in-memory copies of
+  read, as before. A failed photo keeps its file only while something can still read it again: a
+  photo of a batch of two or more (or of a batch still being added to), for **Retry**. A failed photo
+  read alone is deleted at once (its failure screen has no Retry). A kept file is deleted as soon as
+  nothing refers to it: **Skip** or **Remove this photo** once its Undo is gone (the snackbar timed
+  out or a later change replaced it), a photo removed while reading once its Undo timed out, and, as
+  before, a save, a discard, a new scan and the next start of the app (ADR 0032). Thumbnails are small in-memory copies of
   the crop preview (160 px); they are never saved, not even in `SavedStateHandle`, so after process
   death a card shows its number instead.
 - **Progress detail (decisions 66, 70).** Settings → Scanning → **Progress detail**: Minimal (a bar
@@ -42,23 +45,38 @@ export's Share button was a word next to the Save button (decision 64).
   and recognizer in `OcrEngine`, the preparation in `AndroidScanImages`, the parse and the tag lookup
   in the session. They live in memory on the Reading screen and are never logged. The seconds left
   of the batch add the current photo's estimate to the waiting photos times the mean time of the
-  photos already read.
+  photos already read. A blurry photo's Technical line shows the rule's own numbers from Rust
+  (`receipt_readability`): "detect 0.7 s · 3 lines · median conf 0.41 < 0.50 (blurry)"; the mockup
+  said "mean conf 0.41 < 0.60", but the rule compares the median line score with 0.50.
 - **Keep using the app** works for the whole batch: one notification when the last photo is read
   (the rows of every photo), or "couldn't read" only when no photo gave rows.
 - **Process death.** The review of several photos is a `SavedBatchReview` in `SavedStateHandle`
   (every photo's rows, date, note for every row, folded state, failure). A batch still being read
   lives in the session only; after process death the Reading screen says "The reading stopped …
   Nothing was saved and no photo was kept", and a card that was being read again turns back into a
-  failed card. Nothing is saved before the one save, so no half-saved rows exist.
+  failed card. If the app is closed while photos are still being added (cropping photo 2 of 3, or
+  after **Take another**), the photos already handed over cannot be restored safely (their camera
+  files are swept on the next start and a picked photo's access may be gone), so the crop screen says
+  "Some photos weren't kept … add them again if you need them" and continues with the rest as a new
+  batch; they are never dropped silently. Nothing is saved before the one save, so no half-saved rows
+  exist.
 - **Review (decisions 65, 68).** Layout A, **Sections per photo** (the default): one list; each photo
   is a card with its thumbnail, "Photo N · <store or Transfer/Payment · payee>", its date, its row
   count, "＋ note for every row", ⋮ (Set one date for every row, Remove this photo) and a fold
   chevron; the rows are today's rows. Layout B, **Photo tabs** (Settings → Scanning → Review of
   several photos): a strip of photo tabs (⋮ on the selected tab) over a pager; each page is today's
-  single review. A review of one photo looks exactly as before. Each photo keeps its own date, note
+  single review. A review of one photo looks exactly as before. A photo keeps the number it had
+  while reading ("Photo 3" stays "Photo 3" when photo 2 was removed). Each photo keeps its own date, note
   for every row, printed total and Not used lines; the duplicate check, tag suggestions, currency per
-  row and the editors work per row as before. Row ids stay unique across photos (each photo's rows
-  start at `1,000,000 × its position`).
+  row and the editors work per row as before. Row ids are unique for the whole review and never
+  reused: each photo's rows, and every later reading of a photo (**Retry**, **Retake**), take the
+  next block of `1,000,000` ids from a counter saved with the review, never a block derived from a
+  card's position.
+- **Duplicates within a batch.** Besides the check against saved expenses, a row that looks like a
+  row of an EARLIER photo of the same batch (the same Rust rule: amount and currency, a date within
+  one day, the item words without the store's) gets the same flag, "Looks like the same expense as
+  on photo N", with **Skip** / **Keep both** (`Store::find_duplicates_in_batch`). A match with a
+  saved expense wins.
 - **A failed photo (decision 65)** is a red card with **Retry** (reads the same photo again),
   **Retake** (the camera or the gallery, whichever it came from; the new photo replaces the card) and
   **Skip**.
