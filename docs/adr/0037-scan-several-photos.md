@@ -32,8 +32,8 @@ export's Share button was a word next to the Save button (decision 64).
   read, as before. A failed photo keeps its file only while something can still read it again: a
   photo of a batch of two or more (or of a batch still being added to), for **Retry**. A failed photo
   read alone is deleted at once (its failure screen has no Retry). A kept file is deleted as soon as
-  nothing refers to it: **Skip** or **Remove this photo** once its Undo is gone (the snackbar timed
-  out or a later change replaced it), a photo removed while reading once its Undo timed out, and, as
+  nothing refers to it: **Skip** or **Remove this photo** once its Undo is gone (the snackbar was
+  dismissed or timed out, or a later change replaced it), a photo removed while reading once its Undo timed out, and, as
   before, a save, a discard, a new scan and the next start of the app (ADR 0032). Thumbnails are small in-memory copies of
   the crop preview (160 px); they are never saved, not even in `SavedStateHandle`, so after process
   death a card shows its number instead.
@@ -75,8 +75,10 @@ export's Share button was a word next to the Save button (decision 64).
 - **Duplicates within a batch.** Besides the check against saved expenses, a row that looks like a
   row of an EARLIER photo of the same batch (the same Rust rule: amount and currency, a date within
   one day, the item words without the store's) gets the same flag, "Looks like the same expense as
-  on photo N", with **Skip** / **Keep both** (`Store::find_duplicates_in_batch`). A match with a
-  saved expense wins.
+  on photo N", with **Skip** / **Keep both** (`Store::find_duplicates_in_batch`). Only an earlier
+  row that will be saved (checked and not skipped) is a candidate, and the check runs again when
+  that changes, so a flag never points at a copy that is not kept and **Skip all duplicates** always
+  keeps one copy. A match with a saved expense wins.
 - **A failed photo (decision 65)** is a red card with **Retry** (reads the same photo again),
   **Retake** (the camera or the gallery, whichever it came from; the new photo replaces the card) and
   **Skip**.
