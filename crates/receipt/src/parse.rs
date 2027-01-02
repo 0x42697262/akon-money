@@ -1279,6 +1279,19 @@ fn store_name(rows: &[VisualRow], infos: &[Info], before: usize, today: NaiveDat
     })
 }
 
+/// How readable a page is by the rule that calls it too blurry ([`Problem::Unreadable`]): the
+/// median score of its cleaned lines, and the score below which a page is unreadable.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Readability {
+    pub median: Option<f64>,
+    pub minimum: f64,
+}
+
+/// The [`Readability`] of a page (the Technical progress detail shows it for a blurry photo).
+pub fn readability(page: &OcrPage) -> Readability {
+    Readability { median: median_score(&clean(page)), minimum: MIN_MEDIAN_SCORE }
+}
+
 pub(crate) fn median_score(page: &[crate::input::CleanLine]) -> Option<f64> {
     median(&mut page.iter().map(|line| line.score).collect::<Vec<_>>())
 }

@@ -757,11 +757,60 @@ pub enum DuplicateMatchOut {
     Possible,
 }
 
+/// A row of a batch of photos that looks like a row of an earlier photo of the same batch.
+#[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
+pub struct BatchDuplicateOut {
+    pub row_index: u32,
+    pub matched: DuplicateMatchOut,
+    pub earlier_row: u32,
+}
+
+/// How readable a page is by the blurry rule: its median line score and the score below which it
+/// is too blurry.
+#[derive(uniffi::Record, Debug, Clone, PartialEq)]
+pub struct ReceiptReadabilityOut {
+    pub median: Option<f64>,
+    pub minimum: f64,
+}
+
+/// The readability of a page (the Technical progress detail of a blurry photo).
+#[uniffi::export]
+pub fn receipt_readability(page: OcrPageInput) -> ReceiptReadabilityOut {
+    let page: OcrPage = page.into();
+    let found = receipt::parse::readability(&page);
+    ReceiptReadabilityOut { median: found.median, minimum: found.minimum }
+}
+
 #[derive(uniffi::Record)]
 pub struct ReceiptDuplicateOut {
     pub row_index: u32,
     pub matched: DuplicateMatchOut,
     pub expense: ExpenseRecordOut,
+}
+
+fn match_out(matched: DuplicateMatch) -> DuplicateMatchOut {
+    match matched {
+        DuplicateMatch::Likely => DuplicateMatchOut::Likely,
+        DuplicateMatch::Possible => DuplicateMatchOut::Possible,
+    }
+}
+
+fn duplicate_queries(rows: Vec<DuplicateQueryInput>) -> Result<Vec<DuplicateQuery>, FfiError> {
+    rows.into_iter()
+        .map(|row| {
+            let amount_minor = u64::try_from(row.amount_minor)
+                .ok()
+                .filter(|amount| *amount > 0)
+                .ok_or_else(|| FfiError::invalid(ErrorCode::AmountNotPositive))?;
+            Ok(DuplicateQuery {
+                amount_minor,
+                currency_code: row.currency_code,
+                spent_at: row.spent_at,
+                note: row.note,
+                shared_note: row.shared_note,
+            })
+        })
+        .collect()
 }
 
 pub(crate) fn zone_of(zone_id: &str) -> Result<zone::DeviceZone, FfiError> {
@@ -830,31 +879,36 @@ impl Store {
         let zone = zone_of(&zone_id)?;
         let conn = self.conn()?;
         let main = store::write::currency::main_currency(&conn)?.code;
-        let queries = rows
-            .into_iter()
-            .map(|row| {
-                let amount_minor = u64::try_from(row.amount_minor)
-                    .ok()
-                    .filter(|amount| *amount > 0)
-                    .ok_or_else(|| FfiError::invalid(ErrorCode::AmountNotPositive))?;
-                Ok(DuplicateQuery {
-                    amount_minor,
-                    currency_code: row.currency_code,
-                    spent_at: row.spent_at,
-                    note: row.note,
-                    shared_note: row.shared_note,
-                })
-            })
-            .collect::<Result<Vec<_>, FfiError>>()?;
+        let queries = duplicate_queries(rows)?;
         Ok(store::read::receipt_matches::duplicates(&conn, &queries, &zone)?
             .into_iter()
             .map(|duplicate| ReceiptDuplicateOut {
                 row_index: u32::try_from(duplicate.row_index).unwrap_or(u32::MAX),
-                matched: match duplicate.matched {
-                    DuplicateMatch::Likely => DuplicateMatchOut::Likely,
-                    DuplicateMatch::Possible => DuplicateMatchOut::Possible,
-                },
+                matched: match_out(duplicate.matched),
                 expense: ExpenseRecordOut::in_zone(duplicate.expense, &zone, main),
+            })
+            .collect())
+    }
+
+    /// The rows of a batch of photos that look like a row of an earlier photo of the same batch
+    /// (`photos[i]` is row i's photo; rows without a photo are never matched), by the same rule as
+    /// [`Store::find_duplicates`]. An amount of 0 or less is `AmountNotPositive`.
+    pub fn find_duplicates_in_batch(
+        &self,
+        rows: Vec<DuplicateQueryInput>,
+        photos: Vec<u32>,
+        zone_id: String,
+    ) -> Result<Vec<BatchDuplicateOut>, FfiError> {
+        let zone = zone_of(&zone_id)?;
+        let conn = self.conn()?;
+        let main = store::write::currency::main_currency(&conn)?.code;
+        let queries = duplicate_queries(rows)?;
+        Ok(store::read::receipt_matches::within_batch(&queries, &photos, main, &zone)?
+            .into_iter()
+            .map(|duplicate| BatchDuplicateOut {
+                row_index: u32::try_from(duplicate.row_index).unwrap_or(u32::MAX),
+                matched: match_out(duplicate.matched),
+                earlier_row: u32::try_from(duplicate.earlier_row).unwrap_or(u32::MAX),
             })
             .collect())
     }

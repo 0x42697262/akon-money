@@ -5,8 +5,9 @@
 mod support;
 
 use chrono::{NaiveDate, NaiveTime};
+use receipt::parse::readability;
 use receipt::parse::{Discount, LineReason, Problem, Row, RowFlag, RowKind, TotalSource, VatStatus};
-use receipt::{parse, OcrPage, Options, Parse};
+use receipt::{parse, OcrLine, OcrPage, Options, Parse};
 
 fn options() -> Options {
     Options {
@@ -748,4 +749,35 @@ fn l3_a_quantity_row_with_its_own_line_total_is_the_rows_amount() {
     assert_eq!(checked(&parsed), [("ICED TEA · 2 × ₱45", 9_000)]);
     assert!(parsed.reconciliation.rows_match_total);
     assert!(parsed.lines.iter().any(|line| line.reason == LineReason::UnitPrice && line.amount_minor == 4_500));
+}
+
+fn scored(scores: &[f64]) -> OcrPage {
+    let lines = scores
+        .iter()
+        .enumerate()
+        .map(|(row, score)| {
+            let top = 40.0 * row as f64;
+            let corners = vec![
+                receipt::Point { x_px: 10.0, y_px: top },
+                receipt::Point { x_px: 300.0, y_px: top },
+                receipt::Point { x_px: 300.0, y_px: top + 30.0 },
+                receipt::Point { x_px: 10.0, y_px: top + 30.0 },
+            ];
+            OcrLine { text: format!("ITEM {row} 120.00"), score: *score, corners }
+        })
+        .collect();
+    OcrPage { width: 400, height: 800, lines }
+}
+
+#[test]
+fn readability_is_the_median_line_score_against_the_blurry_rule() {
+    let blurry = scored(&[0.41, 0.35, 0.44]);
+    let found = readability(&blurry);
+    assert_eq!(found.median, Some(0.41));
+    assert!(found.minimum > 0.41 && found.minimum < 1.0, "{found:?}");
+    assert!(parse(&blurry, &options()).problems.contains(&Problem::Unreadable));
+    let sharp = scored(&[0.94, 0.97, 0.91]);
+    assert_eq!(readability(&sharp).median, Some(0.94));
+    assert!(!parse(&sharp, &options()).problems.contains(&Problem::Unreadable));
+    assert_eq!(readability(&OcrPage { width: 1, height: 1, lines: Vec::new() }).median, None);
 }

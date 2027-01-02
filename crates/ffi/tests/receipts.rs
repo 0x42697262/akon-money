@@ -4,10 +4,10 @@
 
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
-    parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut,
-    ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput,
-    SuggestQueryInput, SuggestReasonOut,
+    parse_receipt, receipt_note, receipt_readability, receipt_shared_note_max_chars, BatchDuplicateOut,
+    DuplicateMatchOut, DuplicateQueryInput, OcrLineInput, OcrPageInput, OcrPointInput, PayeeTagModeInput,
+    ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut,
+    ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput, SuggestQueryInput, SuggestReasonOut,
 };
 use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
@@ -152,6 +152,54 @@ fn tags_and_duplicates_come_from_the_history() {
         let refused = store.find_duplicates(vec![row], MANILA.into());
         assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);
     }
+}
+
+#[test]
+fn a_batch_flags_a_row_like_an_earlier_photo_s_row_and_reads_a_blurry_page() {
+    let store = store("batch");
+    let row = |note: &str, shared: Option<&str>| DuplicateQueryInput {
+        amount_minor: 39_000,
+        currency_code: None,
+        spent_at: "2026-12-28".into(),
+        note: note.into(),
+        shared_note: shared.map(Into::into),
+    };
+    let found = store
+        .find_duplicates_in_batch(
+            vec![
+                row("CHKN ADOBO", Some("Kusina Verde")),
+                row("CHKN ADOBO", Some("Kusina Verde")),
+                row("HALO-HALO", None),
+            ],
+            vec![0, 1, 1],
+            MANILA.into(),
+        )
+        .unwrap();
+    assert_eq!(found, [BatchDuplicateOut { row_index: 1, matched: DuplicateMatchOut::Likely, earlier_row: 0 }]);
+    let refused = store.find_duplicates_in_batch(
+        vec![DuplicateQueryInput { amount_minor: 0, ..row("CHKN ADOBO", None) }],
+        vec![0],
+        MANILA.into(),
+    );
+    assert_eq!(code(refused.err().unwrap()), ErrorCode::AmountNotPositive);
+
+    let blurry = OcrPageInput {
+        width: 400,
+        height: 800,
+        lines: vec![OcrLineInput {
+            text: "TOTAL 120.00".into(),
+            score: 0.41,
+            corners: vec![
+                OcrPointInput { x_px: 10.0, y_px: 10.0 },
+                OcrPointInput { x_px: 300.0, y_px: 10.0 },
+                OcrPointInput { x_px: 300.0, y_px: 40.0 },
+                OcrPointInput { x_px: 10.0, y_px: 40.0 },
+            ],
+        }],
+    };
+    let readability = receipt_readability(blurry);
+    assert_eq!(readability.median, Some(0.41));
+    assert!(readability.minimum > 0.41);
 }
 
 #[test]
