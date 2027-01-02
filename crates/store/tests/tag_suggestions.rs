@@ -1152,6 +1152,8 @@ fn the_companions_leave_out_the_expense_being_edited() {
     assert_eq!(group(&with_mode(&conn, editing, USUAL)), [(ZED_TAG, SuggestReason::TagName)], "two of four");
 }
 
+const NOVA: i64 = 25;
+
 /// Review probe (M1): a receipt item with its own history and a named tag with a companion.
 fn nova_snacks() -> Connection {
     let mut conn = fresh();
@@ -1236,4 +1238,59 @@ fn a_limit_stops_at_the_merged_group_when_the_cap_cuts_the_learned_set() {
         assert_eq!(ids(&tag_suggestions::limited(found.clone(), limit)), [ZED_TAG, ELECTRICITY, SHOPPING, GROCERIES]);
     }
     assert_eq!(tag_suggestions::limited(found, 5).len(), 5);
+}
+
+#[test]
+fn the_twenty_first_expense_with_the_named_tag_is_outside_its_window() {
+    let mut conn = fresh();
+    add_tag(&conn, ZED_TAG, "Zed");
+    add_tag(&conn, CC_PAYMENT, "CC Payment");
+    add(&mut conn, "", "2026-10-01", &[ZED_TAG, CC_PAYMENT]);
+    for day in 1..=20 {
+        let tags = if day % 2 == 0 { vec![ZED_TAG, CC_PAYMENT] } else { vec![ZED_TAG] };
+        add(&mut conn, "", &format!("2026-12-{day:02}"), &tags);
+    }
+    assert_eq!(group(&with_mode(&conn, pay_zed(), USUAL)), [(ZED_TAG, SuggestReason::TagName)], "10 of the last 20");
+}
+
+#[test]
+fn an_edit_still_leaves_a_full_window_of_twenty() {
+    let mut conn = fresh();
+    add_tag(&conn, ZED_TAG, "Zed");
+    add_tag(&conn, CC_PAYMENT, "CC Payment");
+    add(&mut conn, "", "2026-10-01", &[ZED_TAG]);
+    let mut edited = 0;
+    for day in 1..=20 {
+        let tags = if day <= 11 { vec![ZED_TAG, CC_PAYMENT] } else { vec![ZED_TAG] };
+        let id = add(&mut conn, "", &format!("2026-12-{day:02}"), &tags);
+        if day == 11 {
+            edited = id;
+        }
+    }
+    assert_eq!(ids(&with_mode(&conn, pay_zed(), USUAL)), [ZED_TAG, CC_PAYMENT], "11 of the last 20");
+    let editing = SuggestQuery { exclude_expense_id: Some(edited), ..pay_zed() };
+    assert_eq!(
+        group(&with_mode(&conn, editing, USUAL)),
+        [(ZED_TAG, SuggestReason::TagName)],
+        "10 of 20: the 21st latest fills the window"
+    );
+}
+
+#[test]
+fn every_named_tag_brings_its_own_companions() {
+    let mut conn = fresh();
+    add_tag(&conn, ZED_TAG, "Zed");
+    add_tag(&conn, CC_PAYMENT, "CC Payment");
+    add_tag(&conn, GAMES, "Games");
+    add_tag(&conn, NOVA, "Nova");
+    for day in 1..=3 {
+        add(&mut conn, "", &format!("2026-12-0{day}"), &[ZED_TAG, CC_PAYMENT]);
+        add(&mut conn, "", &format!("2026-12-1{day}"), &[NOVA, GAMES]);
+    }
+    let found = with_mode(&conn, scanned("Payment · Zed Nova", "Zed Nova", SuggestKind::Item), USUAL);
+    let reason = merged(vec![ReasonPart::TagName, usually_with(&["Games", "CC Payment"])]);
+    assert_eq!(
+        group(&found),
+        [(NOVA, reason.clone()), (ZED_TAG, reason.clone()), (GAMES, reason.clone()), (CC_PAYMENT, reason)]
+    );
 }
