@@ -47,6 +47,7 @@ New decisions get the next number here instead of a planning-note ID.
 | [0034](0034-one-tag-suggestion-core.md) | One tag-suggestion core for Scan and the editor: payees in confirmation notes, generic words never matched, fee rows learn per payee, the memory derived from tagged expenses, no model |
 | [0035](0035-usually-next.md) | "Usually next": History ghost rows for the expenses usually saved within 30 minutes of one saved today, with their usual amount and tag set; dismissals in one synced setting |
 | [0036](0036-csv-export-screen-and-tag-filter-mode.md) | A CSV export screen (presets, date, tag and currency filters, a core preview, saved presets that sync, Share) and one tag picker with a filter mode for the History filter and the export |
+| [0037](0037-scan-several-photos.md) | Scan up to 10 photos in one batch (read one after another, each its own section or tab with its own date and note, Retry / Retake / Skip, remove with Undo, one atomic save), a device-only progress detail setting (Minimal to Technical) and the CSV Share icon |
 
 ## Planning IDs cited in commits and tracked files
 
