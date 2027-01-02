@@ -29,8 +29,11 @@ interface ScanRepository {
 
     suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate>
 
-    suspend fun batchDuplicates(queries: List<ScanDuplicateQuery>, photos: List<Int>): List<ScanBatchDuplicate> =
-        emptyList()
+    suspend fun batchDuplicates(
+        queries: List<ScanDuplicateQuery>,
+        photos: List<Int>,
+        candidates: List<Boolean>,
+    ): List<ScanBatchDuplicate> = emptyList()
 
     fun readability(page: OcrPage): ScanReadability? = null
 

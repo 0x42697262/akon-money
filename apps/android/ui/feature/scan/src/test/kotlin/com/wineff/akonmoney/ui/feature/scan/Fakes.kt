@@ -145,12 +145,13 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
     override suspend fun batchDuplicates(
         queries: List<ScanDuplicateQuery>,
         photos: List<Int>,
+        candidates: List<Boolean>,
     ): List<ScanBatchDuplicate> = queries.indices.mapNotNull { index ->
         val query = queries[index]
         val earlier =
             queries.indices.lastOrNull { other ->
-                photos[other] < photos[index] && queries[other].amountMinor == query.amountMinor &&
-                    queries[other].note == query.note
+                candidates[other] && photos[other] < photos[index] &&
+                    queries[other].amountMinor == query.amountMinor && queries[other].note == query.note
             }
         earlier?.let { ScanBatchDuplicate(index, ScanDuplicateMatch.Likely, it) }
     }

@@ -107,11 +107,12 @@ internal class ScanRepositoryImpl(
     override suspend fun batchDuplicates(
         queries: List<ScanDuplicateQuery>,
         photos: List<Int>,
+        candidates: List<Boolean>,
     ): List<ScanBatchDuplicate> = runner.call {
         val inputs = queries.map {
             DuplicateQueryInput(it.amountMinor, it.currencyCode, it.date.toString(), it.note, it.sharedNote)
         }
-        store.findDuplicatesInBatch(inputs, photos.map { it.toUInt() }, zoneId()).map {
+        store.findDuplicatesInBatch(inputs, photos.map { it.toUInt() }, candidates, zoneId()).map {
             ScanBatchDuplicate(
                 it.rowIndex.toInt(),
                 sameNamed<ScanDuplicateMatch>(it.matched),

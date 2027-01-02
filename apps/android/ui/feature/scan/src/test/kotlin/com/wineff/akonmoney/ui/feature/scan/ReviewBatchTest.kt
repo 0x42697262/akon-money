@@ -51,6 +51,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 private const val SAME_RECEIPT = "/cache/scan/capture-9.jpg"
+private const val THIRD_RECEIPT = "/cache/scan/capture-8.jpg"
 private const val EDITED = 77_700L
 
 class ReviewBatchTest {
@@ -369,12 +370,55 @@ class ReviewBatchTest {
         val viewModel = loaded(session = session)
         val state = viewModel.state.value
         assertTrue(rowsOf(viewModel, FIRST).all { it.duplicate == null })
-        val flagged = rowsOf(viewModel, SECOND).mapNotNull { it.duplicate }
-        assertEquals(6, flagged.size)
-        assertTrue(flagged.all { it.photoNumber == 1 && it.expense == null })
-        assertEquals(6, state.duplicateCount)
+        val flagged = rowsOf(viewModel, SECOND).filter { it.duplicate != null }
+        assertEquals(rowsOf(viewModel, FIRST).filter { it.included }.map { it.title }, flagged.map { it.title })
+        assertTrue(flagged.all { it.duplicate?.photoNumber == 1 && it.duplicate?.expense == null })
+        assertEquals(5, state.duplicateCount)
         viewModel.skipAllDuplicates()
         advanceUntilIdle()
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(5, fake.saved.single().size)
+    }
+
+    private fun TestScope.copies(vararg sources: String): ReviewViewModel {
+        val session = session()
+        session.startBatch(sources.first(), ScanCrop.Full)
+        sources.drop(1).forEach { session.addPhoto(it, ScanCrop.Full) }
+        advanceUntilIdle()
+        return loaded(session = session)
+    }
+
+    @Test
+    fun `an unchecked earlier copy is no match, so the later copy is not flagged and skip all keeps it`() =
+        runTest(dispatcher) {
+            val viewModel = copies(RECEIPT_PHOTO, SAME_RECEIPT)
+            rowsOf(viewModel, FIRST).filter { it.included }.forEach { viewModel.toggleIncluded(it.id) }
+            advanceUntilIdle()
+            assertTrue(rowsOf(viewModel, SECOND).all { it.duplicate == null }, "${rowsOf(viewModel, SECOND)}")
+            viewModel.skipAllDuplicates()
+            advanceUntilIdle()
+            assertEquals(5, viewModel.state.value.savedCount)
+        }
+
+    @Test
+    fun `a skipped copy is no match, so the next copy points at the copy that is kept`() = runTest(dispatcher) {
+        val viewModel = copies(RECEIPT_PHOTO, SAME_RECEIPT, THIRD_RECEIPT)
+        assertEquals(2, rowsOf(viewModel, THIRD).first().duplicate?.photoNumber)
+        viewModel.skipDuplicate(rowsOf(viewModel, SECOND).first().id)
+        advanceUntilIdle()
+        assertEquals(1, rowsOf(viewModel, THIRD).first().duplicate?.photoNumber)
+    }
+
+    @Test
+    fun `skip all duplicates always keeps one copy of the same receipt`() = runTest(dispatcher) {
+        val viewModel = copies(RECEIPT_PHOTO, SAME_RECEIPT, THIRD_RECEIPT)
+        viewModel.skipAllDuplicates()
+        advanceUntilIdle()
+        viewModel.skipAllDuplicates()
+        advanceUntilIdle()
+        assertEquals(5, viewModel.state.value.savedCount)
+        assertTrue(rowsOf(viewModel, FIRST).filter { it.included }.all { it.duplicate == null })
         viewModel.save()
         advanceUntilIdle()
         assertEquals(5, fake.saved.single().size)

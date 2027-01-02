@@ -56,6 +56,8 @@ internal class ReviewDerivations(
     private val today: () -> LocalDate,
     private val onError: suspend (ErrorCode) -> Unit,
 ) {
+    private data class BatchQuery(val rowId: Long, val query: ScanDuplicateQuery, val photo: Int, val saved: Boolean)
+
     private data class PhotoAmounts(
         val key: String,
         val amounts: List<ScanAmount>,
@@ -126,14 +128,13 @@ internal class ReviewDerivations(
         batch.filterNotNull()
             .map { current ->
                 current.photos.flatMap { photo ->
-                    photo.review?.let { review ->
-                        duplicateQueries(review).map { Triple(it.first, it.second, photo.number) }
-                    }
-                        .orEmpty()
+                    val review = photo.review ?: return@flatMap emptyList()
+                    val saved = review.rows.filter { it.saved }.map { it.id }.toSet()
+                    duplicateQueries(review).map { (id, query) -> BatchQuery(id, query, photo.number, id in saved) }
                 }
             }
             .distinctUntilChanged()
-            .mapLatest { queries -> findDuplicates(queries.map { it.first to it.second }) to findInBatch(queries) }
+            .mapLatest { queries -> findDuplicates(queries.map { it.rowId to it.query }) to findInBatch(queries) }
             .onStart { emit(emptyMap<Long, Expense>() to emptyMap()) }
 
     val derived: Flow<ReviewDerived> =
@@ -157,12 +158,11 @@ internal class ReviewDerivations(
                 )
         }
 
-    private suspend fun findInBatch(queries: List<Triple<Long, ScanDuplicateQuery, Int>>): Map<Long, Int> {
-        if (queries.map { it.third }.distinct().size < 2) return emptyMap()
+    private suspend fun findInBatch(queries: List<BatchQuery>): Map<Long, Int> {
+        if (queries.map { it.photo }.distinct().size < 2) return emptyMap()
         return try {
-            scans.batchDuplicates(queries.map { it.second }, queries.map { it.third }).associate { found ->
-                queries[found.rowIndex].first to queries[found.earlierRow].third
-            }
+            scans.batchDuplicates(queries.map { it.query }, queries.map { it.photo }, queries.map { it.saved })
+                .associate { found -> queries[found.rowIndex].rowId to queries[found.earlierRow].photo }
         } catch (error: DomainError) {
             onError(error.code)
             emptyMap()

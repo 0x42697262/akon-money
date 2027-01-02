@@ -207,6 +207,7 @@ open class FakeStore : StoreInterface {
     override fun findDuplicatesInBatch(
         rows: List<DuplicateQueryInput>,
         photos: List<UInt>,
+        candidates: List<Boolean>,
         zoneId: String,
     ): List<BatchDuplicateOut> = unsupported()
 
