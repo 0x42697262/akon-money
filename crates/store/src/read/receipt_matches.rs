@@ -23,12 +23,13 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
+use receipt::note::SEPARATOR;
 use receipt::text::{shared as shared_count, similar, token_set};
 use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::{ErrorCode, StoreError};
-use crate::models::{Duplicate, DuplicateMatch, DuplicateQuery};
+use crate::models::{BatchDuplicate, Duplicate, DuplicateMatch, DuplicateQuery};
 use crate::read;
 
 /// A duplicate's date may be this many days before or after the row's.
@@ -43,6 +44,22 @@ struct Candidate {
 /// The words of a note that are not the store's ("note for every row").
 fn item_words(tokens: &[String], shared: &[String]) -> Vec<String> {
     tokens.iter().filter(|token| !shared.contains(token)).cloned().collect()
+}
+
+/// How a row's item words (`tokens`, without its store's words `shared`) match a candidate's
+/// note tokens, or `None` when the item words differ.
+fn match_of(tokens: &[String], shared: &[String], candidate: &[String]) -> Option<DuplicateMatch> {
+    let theirs = item_words(candidate, shared);
+    let same_store = !shared.is_empty() && shared_count(shared, candidate).saturating_mul(2) >= shared.len();
+    if tokens.is_empty() && same_store {
+        Some(DuplicateMatch::Likely)
+    } else if tokens.is_empty() || theirs.is_empty() {
+        Some(DuplicateMatch::Possible)
+    } else if similar(tokens, &theirs) {
+        Some(DuplicateMatch::Likely)
+    } else {
+        None
+    }
 }
 
 /// The rows that look already added, each with the expense it looks like, in row order.
@@ -76,23 +93,67 @@ pub fn duplicates(conn: &Connection, rows: &[DuplicateQuery], zone: &DeviceZone)
                 if gap > DUPLICATE_WINDOW_DAYS {
                     return None;
                 }
-                let theirs = item_words(&candidate.tokens, &shared);
-                let same_store =
-                    !shared.is_empty() && shared_count(&shared, &candidate.tokens).saturating_mul(2) >= shared.len();
-                let matched = if tokens.is_empty() && same_store {
-                    DuplicateMatch::Likely
-                } else if tokens.is_empty() || theirs.is_empty() {
-                    DuplicateMatch::Possible
-                } else if similar(&tokens, &theirs) {
-                    DuplicateMatch::Likely
-                } else {
-                    return None;
-                };
+                let matched = match_of(&tokens, &shared, &candidate.tokens)?;
                 Some((matched != DuplicateMatch::Likely, gap, std::cmp::Reverse(candidate.id), matched))
             })
             .min_by_key(|(possible, gap, newest, _)| (*possible, *gap, *newest));
         if let Some((_, _, std::cmp::Reverse(id), matched)) = best {
             out.push(Duplicate { row_index, matched, expense: read::expenses::get(conn, id)? });
+        }
+    }
+    Ok(out)
+}
+
+/// The rows of a batch of photos that look like a row of an EARLIER photo of the same batch
+/// (`photos[i]` is row i's photo; the same rule as [`duplicates`], the earlier row taking the place
+/// of a saved expense), each with that earlier row, in row order. `main` is the main currency.
+pub fn within_batch(
+    rows: &[DuplicateQuery],
+    photos: &[u32],
+    main: &str,
+    zone: &DeviceZone,
+) -> Result<Vec<BatchDuplicate>, StoreError> {
+    struct Seen {
+        photo: u32,
+        code: String,
+        amount: u64,
+        date: NaiveDate,
+        tokens: Vec<String>,
+    }
+    let mut seen = Vec::new();
+    for (row, photo) in rows.iter().zip(photos) {
+        let date = zone.local_date(&row.spent_at).ok_or(StoreError::Validation(ErrorCode::DateInvalid))?;
+        let saved_as = match row.shared_note.as_deref().map(str::trim).filter(|shared| !shared.is_empty()) {
+            Some(shared) => format!("{shared}{SEPARATOR}{}", row.note),
+            None => row.note.clone(),
+        };
+        seen.push(Seen {
+            photo: *photo,
+            code: row.currency_code.as_deref().unwrap_or(main).to_string(),
+            amount: row.amount_minor,
+            date,
+            tokens: token_set(&saved_as),
+        });
+    }
+    let mut out = Vec::new();
+    for (row_index, (row, mine)) in rows.iter().zip(&seen).enumerate() {
+        let shared = row.shared_note.as_deref().map(token_set).unwrap_or_default();
+        let tokens = item_words(&token_set(&row.note), &shared);
+        let best = seen
+            .iter()
+            .enumerate()
+            .filter(|(_, other)| other.photo < mine.photo && other.code == mine.code && other.amount == mine.amount)
+            .filter_map(|(index, other)| {
+                let gap = other.date.signed_duration_since(mine.date).num_days().checked_abs()?;
+                if gap > DUPLICATE_WINDOW_DAYS {
+                    return None;
+                }
+                let matched = match_of(&tokens, &shared, &other.tokens)?;
+                Some((matched != DuplicateMatch::Likely, gap, std::cmp::Reverse(index), matched))
+            })
+            .min_by_key(|(possible, gap, latest, _)| (*possible, *gap, *latest));
+        if let Some((_, _, std::cmp::Reverse(earlier_row), matched)) = best {
+            out.push(BatchDuplicate { row_index, matched, earlier_row });
         }
     }
     Ok(out)
