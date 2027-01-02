@@ -1,8 +1,9 @@
 # 0034. One tag-suggestion core for Scan and the editor, its memory derived from the history
 
-- Status: accepted (built for 0.12.0; payee tag sets and their setting in 0.12.1)
-- Recorded from: the owner's receipt decisions 39 to 50 and the approved tags mockup (GitHub
-  issue #1)
+- Status: accepted (built for 0.12.0; payee tag sets and their setting in 0.12.1; merged
+  suggestions in 0.14.0)
+- Recorded from: the owner's receipt decisions 39 to 50 and 67 and the approved tags mockup
+  (GitHub issue #1)
 
 ## Context
 
@@ -40,7 +41,8 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
 - **One function** (`store::read::tag_suggestions`, FFI `Store::suggest_tags`): note words, a
   scan's payee and the row kind (item, fee, tax, service) in; ranked tags out, each tag once with
   its first reason, a closed code with its values: `TagName`, `LearnedPayee { payee, count, set }`,
-  `LearnedPayeeFee { payee, count, set }`, `SameItem { date }`, `Similar { note }`, `Store`. Kotlin
+  `LearnedPayeeFee { payee, count, set }`, `SameItem { date }`, `Similar { note }`, `Store`,
+  `Merged { parts }` (see "Merged suggestions"). Kotlin
   builds the sentence from `:ui:core` strings; Rust builds no English.
 - **Rules, in rank order:** the scan's payee is a part of past notes of the same class (their tags,
   most used first, the latest first on a tie, with the count); a part of the note is a part of a
@@ -87,6 +89,28 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   same item as Zed Cruz's latest; a receipt row "LUNCH" suggests [A,B] the same way. "Most used
   tag only" keeps 0.12.0's rule there: no note part is a payee, and "Lunch" is a same-item match
   (`a_typed_note_takes_its_first_part_with_a_memory_as_the_payee_in_the_set_modes`).
+- **Merged suggestions** (decision 67, 0.14.0): rules 1 and 3 no longer take turns for an item.
+  The owner has a tag named after a payee ("Zed"), and every expense carrying it also carries
+  "CC Payment"; older scans of that payee were saved with "CC Payment" alone under the 0.12.0
+  one-tag rule. Rule 1 won first, so the Scan review applied "CC Payment" alone, the owner saved
+  it that way, and the loop fed itself. Now, when rule 3 names a tag for an item row (Scan or the
+  editor), one group goes first: the named tags (rule 3's order), then their **companions** (the
+  tags on more than half of the last 20 expenses carrying the named tag, `USUAL_WINDOW`; every
+  expense counts, with a note or without; the edited expense is left out; most used first, then
+  the latest, then the tag id), then the payee's learned set in the current mode ("most used tag
+  only": its one most used tag) for the tags not already in, at most 4 (`MERGED_MAX`). Every tag of
+  the group carries the same `Merged { parts }` reason, whose parts say, in order, where its tags
+  come from: `TagName`, `Companions { tags }` (the companions' names, only those kept), and
+  `LearnedPayee { payee, count, set }` only when a learned tag is in the group that neither the
+  name nor a companion brought. Kotlin joins the parts with " · ": "your tag name · usually with
+  CC Payment", "your tag name · usually with CC Payment · you used these for ZED (8 times)". The
+  group is a set to Kotlin and to `limited` (applied whole in Scan, first and whole in the editor,
+  never cut by a limit). A named tag with no companion and no learned tag to add keeps rule 3
+  as it was (plain `TagName`, in its old place). A transfer tag is a companion only when it clears
+  the same threshold. Charges (fee, tax and service rows) never merge: their one-tag rule (M1)
+  stays. Generic words still never match a note, and a tag whose name has one ("CC Payment") is
+  never named by a note. Tests: `a_tag_named_for_the_payee_comes_with_its_usual_companions` and
+  the tests after it in `crates/store/tests/tag_suggestions.rs`, in all three modes.
 - **Memory = the tagged expenses** (decision 49): the index is derived from the expenses and their
   tags, nothing else: no table, no `app_state` key, no op and no `format_version` change. Sync
   carries the memory because it carries the expenses and their notes. Untagged expenses never
@@ -102,7 +126,10 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   suggestion under 5 ms with 10,000 expenses: 261 µs per suggestion and a 560 ms build in a debug
   build, 35 µs and 50 ms in release, on the development machine. In 0.12.1 the same test times each payee mode
   on one build: 34 µs (usual tags), 33 µs (most used tag only) and 46 µs (most common
-  combination) per suggestion in release, 319, 318 and 427 µs in debug (`docs/facts.md` F-94).
+  combination) per suggestion in release, 319, 318 and 427 µs in debug (`docs/facts.md` F-94). In
+  0.14.0 the test also asks merged groups (a named tag with a companion): 29, 29 and 41 µs per
+  suggestion and a 49 ms build in release; 217, 206 and 278 µs and a 515 ms build in debug
+  (`docs/facts.md` F-98).
 - **Scan review** (the mockup): suggested tags are dashed chips with "Suggested · <reason>" and a
   ✕ that dismisses them for the row; a tap accepts them (solid, with a ✕ that removes them). A
   row with a payee and no suggestion offers "＋ New tag: <payee>", which opens a sheet with the
@@ -133,7 +160,10 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   synthetic fixture: 1,911 rows, top-1 97.0 %, top-3 97.1 %; the fixture repeats its notes, so
   these numbers say the replay works, not how good the suggestions are on real data. A third
   argument picks the payee mode (`usual`, the default, `most-used` or `most-common-set`); on the
-  fixture all three give 97.1 % top-1 and top-3, the same as 0.12.0 there.
+  fixture all three give 97.1 % top-1 and top-3, the same as 0.12.0 there. With merged
+  suggestions (0.14.0) all three modes still give 97.1 % top-1 and top-3; 27 rows now lead with a
+  merged group instead of a learned payee (usual tags, most common combination) or a same item
+  (most used tag only), all 27 hits.
 
 ## Consequences
 
