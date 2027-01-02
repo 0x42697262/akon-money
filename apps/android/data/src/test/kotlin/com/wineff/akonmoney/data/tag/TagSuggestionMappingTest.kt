@@ -13,6 +13,7 @@ import com.wineff.akonmoney.ffi.ReceiptVatOut
 import com.wineff.akonmoney.ffi.SuggestKindInput
 import com.wineff.akonmoney.ffi.SuggestQueryInput
 import com.wineff.akonmoney.ffi.SuggestReasonOut
+import com.wineff.akonmoney.ffi.SuggestSourceInput
 import com.wineff.akonmoney.ffi.SuggestedTagOut
 import org.junit.Test
 import java.time.LocalDate
@@ -22,13 +23,15 @@ class TagSuggestionMappingTest {
     @Test
     fun `a query crosses with its payee and its kind`() {
         assertEquals(
-            SuggestQueryInput("Fee · MARIA", "MARIA", SuggestKindInput.FEE, null),
-            TagQuery("Fee · MARIA", "MARIA", TagRowKind.Fee).toInput(),
+            SuggestQueryInput("Fee · MARIA", "MARIA", SuggestKindInput.FEE, null, SuggestSourceInput.SCAN),
+            TagQuery("Fee · MARIA", "MARIA", TagRowKind.Fee).toInput(SuggestSourceInput.SCAN),
         )
-        assertEquals(2814L, TagQuery("Grab to office", excludeExpenseId = 2814L).toInput().excludeExpenseId)
+        val typed = TagQuery("Grab to office", excludeExpenseId = 2814L).toInput(SuggestSourceInput.EDITOR)
+        assertEquals(2814L, typed.excludeExpenseId)
+        assertEquals(SuggestSourceInput.EDITOR, typed.source)
         assertEquals(TagRowKind.entries.size, SuggestKindInput.entries.size)
         TagRowKind.entries.forEach { kind ->
-            assertEquals(kind.name.uppercase(), TagQuery("", null, kind).toInput().kind.name)
+            assertEquals(kind.name.uppercase(), TagQuery("", null, kind).toInput(SuggestSourceInput.SCAN).kind.name)
         }
     }
 

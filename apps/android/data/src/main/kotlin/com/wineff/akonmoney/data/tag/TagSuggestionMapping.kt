@@ -15,10 +15,11 @@ import com.wineff.akonmoney.ffi.ReasonPartOut
 import com.wineff.akonmoney.ffi.SuggestKindInput
 import com.wineff.akonmoney.ffi.SuggestQueryInput
 import com.wineff.akonmoney.ffi.SuggestReasonOut
+import com.wineff.akonmoney.ffi.SuggestSourceInput
 import com.wineff.akonmoney.ffi.SuggestedTagOut
 import java.time.LocalDate
 
-internal fun TagQuery.toInput(): SuggestQueryInput = SuggestQueryInput(
+internal fun TagQuery.toInput(source: SuggestSourceInput): SuggestQueryInput = SuggestQueryInput(
     note = note,
     payee = payee,
     kind =
@@ -29,6 +30,7 @@ internal fun TagQuery.toInput(): SuggestQueryInput = SuggestQueryInput(
         TagRowKind.Service -> SuggestKindInput.SERVICE
     },
     excludeExpenseId = excludeExpenseId,
+    source = source,
 )
 
 internal fun CoreSession.payeeTagMode(): PayeeTagModeInput =
