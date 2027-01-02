@@ -8,7 +8,8 @@ use receipt::parse::{ConfirmationKind, LineReason, Problem, RowFlag, RowKind, To
 use receipt::{OcrLine, OcrPage, Point};
 use store::error::ErrorCode;
 use store::models::{
-    DuplicateMatch, DuplicateQuery, PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag,
+    DuplicateMatch, DuplicateQuery, PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestSource,
+    SuggestedTag,
 };
 
 use crate::error::FfiError;
@@ -665,6 +666,14 @@ pub struct SuggestQueryInput {
     pub kind: SuggestKindInput,
     /// The expense being edited, left out of the memory.
     pub exclude_expense_id: Option<i64>,
+    pub source: SuggestSourceInput,
+}
+
+/// Which entry path asks (decision 67): only the editor's whole note part stands in for a payee.
+#[derive(uniffi::Enum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SuggestSourceInput {
+    Scan,
+    Editor,
 }
 
 /// Why a tag is suggested: a code with its values; Kotlin builds the sentence.
@@ -690,6 +699,37 @@ pub enum SuggestReasonOut {
         note: String,
     },
     Store,
+    /// Decision 67: a named tag with its companions and the payee's other learned tags; every
+    /// tag of the group carries the same parts.
+    Merged {
+        parts: Vec<ReasonPartOut>,
+    },
+}
+
+/// One part of a merged reason, in order.
+#[derive(uniffi::Enum, Debug, Clone, PartialEq, Eq)]
+pub enum ReasonPartOut {
+    /// "your tag name".
+    TagName,
+    /// "usually with CC Payment": the companions' names.
+    Companions {
+        tags: Vec<String>,
+    },
+    LearnedPayee {
+        payee: String,
+        count: u32,
+        set: bool,
+    },
+}
+
+impl From<ReasonPart> for ReasonPartOut {
+    fn from(part: ReasonPart) -> Self {
+        match part {
+            ReasonPart::TagName => Self::TagName,
+            ReasonPart::Companions { tags } => Self::Companions { tags },
+            ReasonPart::LearnedPayee { payee, count, set } => Self::LearnedPayee { payee, count, set },
+        }
+    }
 }
 
 #[derive(uniffi::Record, Debug, Clone, PartialEq, Eq)]
@@ -704,6 +744,10 @@ impl From<SuggestQueryInput> for SuggestQuery {
             note: input.note,
             payee: input.payee,
             exclude_expense_id: input.exclude_expense_id,
+            source: match input.source {
+                SuggestSourceInput::Scan => SuggestSource::Scan,
+                SuggestSourceInput::Editor => SuggestSource::Editor,
+            },
             kind: match input.kind {
                 SuggestKindInput::Item => SuggestKind::Item,
                 SuggestKindInput::Fee => SuggestKind::Fee,
@@ -731,6 +775,9 @@ impl From<SuggestedTag> for SuggestedTagOut {
                 }
                 SuggestReason::Similar { note } => SuggestReasonOut::Similar { note },
                 SuggestReason::Store => SuggestReasonOut::Store,
+                SuggestReason::Merged { parts } => {
+                    SuggestReasonOut::Merged { parts: parts.into_iter().map(ReasonPartOut::from).collect() }
+                }
             },
         }
     }

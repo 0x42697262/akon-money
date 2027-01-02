@@ -5,9 +5,9 @@
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut,
-    ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput,
-    SuggestQueryInput, SuggestReasonOut,
+    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReasonPartOut, ReceiptConfirmationOut, ReceiptLineOut,
+    ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut,
+    SuggestKindInput, SuggestQueryInput, SuggestReasonOut, SuggestSourceInput,
 };
 use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
@@ -107,7 +107,13 @@ const LIMIT: u32 = 3;
 const OLD: PayeeTagModeInput = PayeeTagModeInput::MostUsedTag;
 
 fn item(note: &str) -> SuggestQueryInput {
-    SuggestQueryInput { note: note.into(), payee: None, kind: SuggestKindInput::Item, exclude_expense_id: None }
+    SuggestQueryInput {
+        note: note.into(),
+        payee: None,
+        kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
+        source: SuggestSourceInput::Scan,
+    }
 }
 
 #[test]
@@ -354,12 +360,14 @@ fn a_scanned_fee_learns_per_payee_and_every_reason_crosses_as_a_code() {
         payee: Some("Pag-IBIG MP2".into()),
         kind: SuggestKindInput::Fee,
         exclude_expense_id: None,
+        source: SuggestSourceInput::Scan,
     };
     let amount = SuggestQueryInput {
         note: "Transfer · Pag-IBIG MP2".into(),
         payee: Some("Pag-IBIG MP2".into()),
         kind: SuggestKindInput::Item,
         exclude_expense_id: None,
+        source: SuggestSourceInput::Scan,
     };
     let first = store.suggest_tags(vec![fee(), amount.clone()], None, MANILA.into(), LIMIT, OLD).unwrap();
     assert_eq!((first[0][0].tag_id, first[0][0].reason.clone()), (fees.id, SuggestReasonOut::TagName));
@@ -443,6 +451,7 @@ fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
         payee: Some("Zed Cruz".into()),
         kind: SuggestKindInput::Item,
         exclude_expense_id: None,
+        source: SuggestSourceInput::Scan,
     };
     let found = |mode| store.suggest_tags(vec![query()], None, MANILA.into(), LIMIT, mode).unwrap().remove(0);
     let usual = found(PayeeTagModeInput::UsualTags);
@@ -457,6 +466,57 @@ fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
     let old = found(OLD);
     assert_eq!(old.len(), LIMIT as usize);
     assert_eq!(old[0].reason, SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 3, set: false });
+}
+
+#[test]
+fn a_named_tag_and_its_companions_cross_as_one_merged_group() {
+    let store = store("merged-group");
+    let zed = store.create_tag(tag("Zed")).unwrap();
+    let card = store.create_tag(tag("CC Payment")).unwrap();
+    for notes in ["Steam wallet", "", "Music plan"] {
+        store.create_expense(draft(50_000, notes, vec![zed.id, card.id]), MANILA.into()).unwrap();
+    }
+    store.create_expense(draft(50_000, "Payment · ZED", vec![card.id]), MANILA.into()).unwrap();
+    let query = SuggestQueryInput {
+        note: "Payment · ZED".into(),
+        payee: Some("ZED".into()),
+        kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
+        source: SuggestSourceInput::Scan,
+    };
+    let merged = SuggestReasonOut::Merged {
+        parts: vec![ReasonPartOut::TagName, ReasonPartOut::Companions { tags: vec!["CC Payment".into()] }],
+    };
+    for mode in [PayeeTagModeInput::UsualTags, PayeeTagModeInput::MostUsedTag, PayeeTagModeInput::MostCommonSet] {
+        let found = store.suggest_tags(vec![query.clone()], None, MANILA.into(), 1, mode).unwrap().remove(0);
+        assert_eq!(
+            found.into_iter().map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>(),
+            [(zed.id, merged.clone()), (card.id, merged.clone())],
+            "{mode:?}: a limit of 1 never cuts the group"
+        );
+    }
+}
+
+#[test]
+fn only_an_editor_query_lets_a_whole_note_part_stand_in_for_the_payee() {
+    let store = store("merged-source");
+    let zed = store.create_tag(tag("Zed")).unwrap();
+    let card = store.create_tag(tag("CC Payment")).unwrap();
+    for notes in ["Steam wallet", "", "Music plan"] {
+        store.create_expense(draft(50_000, notes, vec![zed.id, card.id]), MANILA.into()).unwrap();
+    }
+    let ask = |source| {
+        let query = SuggestQueryInput { source, ..item("zed") };
+        store.suggest_tags(vec![query], None, MANILA.into(), LIMIT, OLD).unwrap().remove(0)
+    };
+    let typed = ask(SuggestSourceInput::Editor);
+    assert!(typed.iter().take(2).all(|found| matches!(found.reason, SuggestReasonOut::Merged { .. })), "{typed:?}");
+    assert_eq!(typed.iter().map(|found| found.tag_id).take(2).collect::<Vec<_>>(), [zed.id, card.id]);
+    let receipt_row = ask(SuggestSourceInput::Scan);
+    assert_eq!(
+        receipt_row.first().map(|found| (found.tag_id, found.reason.clone())),
+        Some((zed.id, SuggestReasonOut::TagName))
+    );
 }
 
 fn statement() -> OcrPageInput {

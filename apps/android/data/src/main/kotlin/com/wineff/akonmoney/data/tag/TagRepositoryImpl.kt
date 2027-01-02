@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.ffi.NewTagInput
+import com.wineff.akonmoney.ffi.SuggestSourceInput
 import kotlinx.coroutines.flow.Flow
 
 internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository {
@@ -21,8 +22,13 @@ internal class TagRepositoryImpl(private val runner: CoreRunner) : TagRepository
     override fun usage(): Flow<Map<Long, Long>> = runner.observe { store.tagUsage().associate { it.tagId to it.uses } }
 
     override suspend fun suggest(query: TagQuery, limit: Int): List<TagSuggestion> = runner.call {
-        store.suggestTags(listOf(query.toInput()), null, zoneId(), limit.coerceAtLeast(0).toUInt(), payeeTagMode())
-            .firstOrNull()
+        store.suggestTags(
+            listOf(query.toInput(SuggestSourceInput.EDITOR)),
+            null,
+            zoneId(),
+            limit.coerceAtLeast(0).toUInt(),
+            payeeTagMode(),
+        ).firstOrNull()
             .orEmpty()
             .mapNotNull { it.toDomain() }
     }
