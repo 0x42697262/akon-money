@@ -3,11 +3,15 @@ package com.wineff.akonmoney.ui.feature.backup.csv
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.wineff.akonmoney.domain.model.CsvBuiltInPreset
@@ -130,6 +134,18 @@ class CsvExportScreenshotTest {
     @Test
     fun tagsSheet() = capture("tags", ThemeMode.Dark) {
         TagsSheetContent(CsvExportSheet.Tags(), READY, CsvExportActions())
+    }
+
+    @Test
+    fun `share is a 48 dp icon the screen reader names Share`() {
+        composeRule.setContent {
+            AkonTheme(themeMode = ThemeMode.Light) { CsvExportContent(READY, CsvExportActions()) }
+        }
+
+        composeRule.onNodeWithTag(TestTags.CSV_SHARE)
+            .assertContentDescriptionEquals("Share")
+            .assertWidthIsEqualTo(48.dp)
+            .assertHeightIsEqualTo(48.dp)
     }
 
     @Test

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -19,7 +20,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -49,6 +50,7 @@ import com.wineff.akonmoney.ui.core.format.DateFormats
 import com.wineff.akonmoney.ui.core.format.DateSkeleton
 import com.wineff.akonmoney.ui.core.format.formatBytes
 import com.wineff.akonmoney.ui.core.icons.AkonIcons
+import com.wineff.akonmoney.ui.core.icons.SyncIcons
 import com.wineff.akonmoney.ui.core.theme.amountSmall
 import com.wineff.akonmoney.ui.core.theme.padding
 import com.wineff.akonmoney.ui.core.util.currentLocale
@@ -63,6 +65,7 @@ private val CardRadius = 16.dp
 private val PreviewRadius = 12.dp
 private val RowMinHeight = 56.dp
 private val BarSpacing = 12.dp
+private val ShareSize = 48.dp
 private const val SUMMARY_NAMES = 3
 
 @Stable
@@ -362,11 +365,11 @@ private fun BottomBar(state: CsvExportState, actions: CsvExportActions) {
                 horizontalArrangement = Arrangement.spacedBy(BarSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                OutlinedIconButton(
                     onClick = actions.onShare,
                     enabled = state.canExport,
-                    modifier = Modifier.testTag(TestTags.CSV_SHARE),
-                ) { Text(text = stringResource(R.string.csv_share)) }
+                    modifier = Modifier.size(ShareSize).testTag(TestTags.CSV_SHARE),
+                ) { Icon(SyncIcons.Share, contentDescription = stringResource(R.string.csv_share)) }
                 Button(
                     onClick = actions.onSave,
                     enabled = state.canExport,
