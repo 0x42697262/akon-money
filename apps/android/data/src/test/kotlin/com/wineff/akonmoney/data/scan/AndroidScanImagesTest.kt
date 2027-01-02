@@ -15,7 +15,9 @@ import com.wineff.akonmoney.data.scan.ocr.PageReader
 import com.wineff.akonmoney.data.scan.ocr.RgbImage
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.error.ErrorCode
+import com.wineff.akonmoney.domain.model.OcrModel
 import com.wineff.akonmoney.domain.model.OcrPage
+import com.wineff.akonmoney.domain.model.OcrStats
 import com.wineff.akonmoney.domain.model.ScanCorner
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.scan.ScanReader
@@ -45,12 +47,13 @@ class AndroidScanImagesTest {
     private var built = 0
     private var released = 0
     private var failure: OrtException? = null
+    private var readerStats: OcrStats? = null
     private val reader =
         object : PageReader {
             override fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage {
                 read += image
                 failure?.let { throw it }
-                return OcrPage(image.width, image.height, emptyList())
+                return OcrPage(image.width, image.height, emptyList(), readerStats)
             }
 
             override fun release() {
@@ -210,6 +213,14 @@ class AndroidScanImagesTest {
     }
 
     @Test
+    fun `the reader's numbers reach the page with the photo's own size`() {
+        readerStats = OcrStats(0, 0, DETECTOR_SIDE, 0, DETECT_MILLIS, 0, OcrModel.Tiny, 2)
+        val file = halves(WIDE, TALL, ExifInterface.ORIENTATION_NORMAL)
+        val page = runBlocking { images().read(file.path, ScanCrop.Full, ScanReader.Small) {} }
+        assertEquals(OcrStats(WIDE, TALL, DETECTOR_SIDE, 0, DETECT_MILLIS, 0, OcrModel.Tiny, 2), page.stats)
+    }
+
+    @Test
     fun `the reader and its native library load only when a photo is read`() {
         val scans = images()
         scans.notices()
@@ -231,5 +242,7 @@ class AndroidScanImagesTest {
         const val CORNERS = 4
         const val EIGHT = 8L
         const val STALE_MINUTES = 20L
+        const val DETECTOR_SIDE = 736
+        const val DETECT_MILLIS = 900L
     }
 }
