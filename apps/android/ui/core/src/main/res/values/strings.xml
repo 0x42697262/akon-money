@@ -292,6 +292,9 @@
     <string name="tag_reason_same_item">same item as %1$s</string>
     <string name="tag_reason_similar">similar to “%1$s”</string>
     <string name="tag_reason_store">same store as before</string>
+    <string name="tag_reason_joined">%1$s · %2$s</string>
+    <string name="tag_reason_usually_with">usually with %1$s</string>
+    <string name="tag_reason_name_list">%1$s, %2$s</string>
     <string name="tag_new">New tag: %1$s</string>
     <string name="tag_pick">Pick a tag</string>
     <string name="tag_dismiss_suggestion">Dismiss suggestion</string>

@@ -55,6 +55,7 @@ import com.wineff.akonmoney.ffi.SpendingTierOut
 import com.wineff.akonmoney.ffi.StoreInterface
 import com.wineff.akonmoney.ffi.StoredRateOut
 import com.wineff.akonmoney.ffi.SuggestQueryInput
+import com.wineff.akonmoney.ffi.SuggestSourceInput
 import com.wineff.akonmoney.ffi.SuggestedTagOut
 import com.wineff.akonmoney.ffi.TagComparisonOut
 import com.wineff.akonmoney.ffi.TagOut
@@ -97,6 +98,7 @@ val TEST_TIERS =
 open class FakeStore : StoreInterface {
     val appState = linkedMapOf<String, String>()
     val payeeModes = mutableListOf<PayeeTagModeInput>()
+    val suggestSources = mutableListOf<SuggestSourceInput>()
     var usualNext: List<UsualNextOut> = emptyList()
     val usualNextAsked = mutableListOf<Triple<String, String, PayeeTagModeInput>>()
     val usualNextDismissed = mutableListOf<List<String>>()
@@ -182,6 +184,7 @@ open class FakeStore : StoreInterface {
         payeeMode: PayeeTagModeInput,
     ): List<List<SuggestedTagOut>> {
         payeeModes += payeeMode
+        suggestSources += queries.map { it.source }
         return queries.map { emptyList() }
     }
 

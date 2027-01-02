@@ -39,6 +39,7 @@ import com.wineff.akonmoney.ffi.OcrPageInput
 import com.wineff.akonmoney.ffi.OcrPointInput
 import com.wineff.akonmoney.ffi.ReceiptParseOut
 import com.wineff.akonmoney.ffi.ReviewAmountInput
+import com.wineff.akonmoney.ffi.SuggestSourceInput
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -78,7 +79,7 @@ internal class ScanRepositoryImpl(
         runner.call {
             store.suggestTags(
                 queries.map {
-                    it.toInput()
+                    it.toInput(SuggestSourceInput.SCAN)
                 },
                 storeName,
                 zoneId(),

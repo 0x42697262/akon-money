@@ -29,6 +29,15 @@
 //! 4. **Similar:** a part of a past note of the same class shares at least half of a part's words
 //!    (Jaccard ≥ ½): the latest such expense's tags.
 //! 5. **Store:** the receipt's store name is a part of a past note: the latest one's tags.
+//!
+//! **Merge (decision 67):** for an item, a tag named by the scan's **payee**, or in the editor by a
+//! **whole note part** (the payee's stand-in: "zed", "Steam · Zed"), does not wait its turn: it
+//! goes first, with its **companions** (the tags on more than half of the last [`USUAL_WINDOW`]
+//! expenses carrying it, any note or none, once at least [`COMPANION_MIN_CARRIERS`] carry it) and
+//! the payee's learned set (rule 1), at most [`MERGED_MAX`], each tag of the group with one
+//! [`SuggestReason::Merged`] reason. A named tag with no companion and no learned tag to add keeps
+//! rule 3 as it was. A receipt's item rows (no payee) and a word inside a longer part ("nova
+//! snacks") never merge: their own history stays first. Charges never merge.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -40,7 +49,7 @@ use rusqlite::Connection;
 use zone::DeviceZone;
 
 use crate::error::StoreError;
-use crate::models::{PayeeTagMode, SuggestKind, SuggestQuery, SuggestReason, SuggestedTag};
+use crate::models::{PayeeTagMode, ReasonPart, SuggestKind, SuggestQuery, SuggestReason, SuggestSource, SuggestedTag};
 
 /// Words that say what kind of money moved, not to whom or for what: never matched against past
 /// notes (decision 40).
@@ -156,6 +165,10 @@ pub struct TagIndex {
     /// (charge, token) → entries with a part holding it, latest first.
     postings: HashMap<(bool, String), Vec<usize>>,
     tags: Vec<TagWords>,
+    /// Tag id → the latest expenses carrying it (any note or none), at most one more than
+    /// [`USUAL_WINDOW`] so one left out for an edit still leaves a full window: (expense id, its
+    /// tags).
+    carrying: HashMap<i64, Vec<(i64, Vec<i64>)>>,
 }
 
 /// When an expense happened, for "latest": its instant, or midnight UTC of its bare date.
@@ -179,7 +192,6 @@ fn tagged(conn: &Connection) -> Result<Vec<Raw>, StoreError> {
     let mut stmt = conn.prepare(
         "SELECT e.id, e.notes, e.spent_at, et.tag_id
          FROM expenses e JOIN expense_tags et ON et.expense_id = e.id
-         WHERE trim(e.notes) != ''
          ORDER BY e.id, et.rowid",
     )?;
     let mut rows = stmt.query([])?;
@@ -253,8 +265,15 @@ impl TagIndex {
             memories: HashMap::new(),
             postings: HashMap::new(),
             tags: tag_words(conn)?,
+            carrying: HashMap::new(),
         };
         for entry in raw {
+            for tag_id in &entry.tag_ids {
+                let window = index.carrying.entry(*tag_id).or_default();
+                if window.len() <= USUAL_WINDOW {
+                    window.push((entry.id, entry.tag_ids.clone()));
+                }
+            }
             let (found, charge) = split(&entry.notes);
             if found.is_empty() {
                 continue;
@@ -293,9 +312,18 @@ impl TagIndex {
         let mut out = Ranked { exclude: query.exclude_expense_id, ..Ranked::default() };
         let scanned = payee.as_deref().zip(payee_key.as_deref());
         let learned = match (&payee, scanned) {
-            (Some(_), None) => 0,
-            _ => self.learned(&mut out, charge, scanned, &note_parts, mode),
+            (Some(_), None) => Vec::new(),
+            _ => self.learned(out.exclude, charge, scanned, &note_parts, mode),
         };
+        if !charge {
+            let set = if mode == PayeeTagMode::MostUsedTag { learned.len().min(1) } else { learned.len() };
+            let named = self.merge_named(&note_parts, payee.as_deref(), query.source);
+            self.merged(&mut out, &named, learned.get(..set).unwrap_or_default());
+        }
+        let learned_count = learned.len();
+        for (tag_id, reason) in learned {
+            out.push(tag_id, reason, None);
+        }
         for part in note_parts.iter().filter(|part| Some(&part.key) != payee_key.as_ref()) {
             self.same_item(&mut out, charge, part, zone);
         }
@@ -309,7 +337,7 @@ impl TagIndex {
             self.store(&mut out, store);
         }
         if charge {
-            let set = if mode == PayeeTagMode::MostUsedTag { 0 } else { learned };
+            let set = if mode == PayeeTagMode::MostUsedTag { 0 } else { learned_count };
             out.tags.truncate(set.max(CHARGE_SUGGESTIONS));
         }
         out.tags
@@ -324,17 +352,17 @@ impl TagIndex {
             .filter(move |(_, entry)| Some(entry.id) != exclude)
     }
 
-    /// Rule 1 (decision 50): what the payee's history suggests in `mode`; the tags pushed. Without
+    /// Rule 1 (decision 50): what the payee's history suggests in `mode`, in order. Without
     /// a scan's payee, a set mode takes the first part of the note with a memory of the class as
     /// the payee (the editor); the "most used tag only" mode keeps the 0.12.0 rule.
     fn learned(
         &self,
-        out: &mut Ranked,
+        exclude: Option<i64>,
         charge: bool,
         payee: Option<(&str, &str)>,
         note: &[Part],
         mode: PayeeTagMode,
-    ) -> usize {
+    ) -> Vec<(i64, SuggestReason)> {
         let from_note = || {
             note.iter().find_map(|part| {
                 self.memories.get(&(charge, part.key.clone())).map(|memory| (part.text.as_str(), memory))
@@ -347,24 +375,108 @@ impl TagIndex {
             None if mode == PayeeTagMode::MostUsedTag => None,
             None => from_note(),
         };
-        let Some((payee, memory)) = found else { return 0 };
+        let Some((payee, memory)) = found else { return Vec::new() };
         let entries: Vec<(usize, &[i64])> =
-            self.live(memory, out.exclude).map(|(position, entry)| (position, entry.tag_ids.as_slice())).collect();
+            self.live(memory, exclude).map(|(position, entry)| (position, entry.tag_ids.as_slice())).collect();
         let ranking = ranked_counts(entries.iter().copied());
         let (tags, count, set) = match mode {
             PayeeTagMode::MostUsedTag => {
-                for (tag_id, count, _) in &ranking {
-                    out.push(*tag_id, learned_reason(charge, payee, *count, false), None);
-                }
-                return ranking.len();
+                return ranking
+                    .iter()
+                    .map(|(tag_id, count, _)| (*tag_id, learned_reason(charge, payee, *count, false)))
+                    .collect();
             }
             PayeeTagMode::UsualTags => usual_tags(&entries, &ranking),
             PayeeTagMode::MostCommonSet => most_common_set(&entries, &ranking),
         };
-        for tag_id in &tags {
-            out.push(*tag_id, learned_reason(charge, payee, count, set), None);
+        tags.into_iter().map(|tag_id| (tag_id, learned_reason(charge, payee, count, set))).collect()
+    }
+
+    /// The tags a merge may start from (decision 67), in rule 3's order: named by the payee's
+    /// words, or, in the editor, by a whole part of the note (each word of the part names a word of
+    /// the tag and each word of the tag a word of the part).
+    fn merge_named(&self, note: &[Part], payee: Option<&str>, source: SuggestSource) -> Vec<i64> {
+        let payee_words: Vec<String> =
+            payee.map(name_words).unwrap_or_default().into_iter().filter(|word| !is_generic(word)).collect();
+        let whole = |tag: &TagWords| {
+            source == SuggestSource::Editor
+                && note.iter().any(|part| {
+                    part.tokens.iter().all(|mine| tag.words.iter().any(|word| names(mine, word)))
+                        && tag.words.iter().all(|word| part.tokens.iter().any(|mine| names(mine, word)))
+                })
+        };
+        let by_payee = |tag: &TagWords| tag.words.iter().all(|word| payee_words.iter().any(|mine| names(mine, word)));
+        self.named(note, payee).into_iter().filter(|tag| by_payee(tag) || whole(tag)).map(|tag| tag.id).collect()
+    }
+
+    /// Decision 67: the named tags, their companions, then the learned set's other tags, at most
+    /// [`MERGED_MAX`], pushed with one merged reason; nothing when they add nothing to the names.
+    fn merged(&self, out: &mut Ranked, named: &[i64], learned: &[(i64, SuggestReason)]) {
+        if named.is_empty() {
+            return;
         }
-        tags.len()
+        let mut group = named.to_vec();
+        let mut companions = Vec::new();
+        for tag_id in named {
+            for companion in self.companions(*tag_id, out.exclude) {
+                if !group.contains(&companion) {
+                    group.push(companion);
+                    companions.push(companion);
+                }
+            }
+        }
+        for (tag_id, _) in learned {
+            if !group.contains(tag_id) {
+                group.push(*tag_id);
+            }
+        }
+        group.truncate(MERGED_MAX);
+        if group.len() <= named.len() {
+            return;
+        }
+        let mut parts = vec![ReasonPart::TagName];
+        let kept: Vec<String> =
+            companions.iter().filter(|tag| group.contains(tag)).filter_map(|tag| self.tag_name(*tag)).collect();
+        if !kept.is_empty() {
+            parts.push(ReasonPart::Companions { tags: kept });
+        }
+        let learned_only = group.iter().any(|tag| !named.contains(tag) && !companions.contains(tag));
+        if let Some((_, SuggestReason::LearnedPayee { payee, count, set })) = learned.first().filter(|_| learned_only) {
+            parts.push(ReasonPart::LearnedPayee { payee: payee.clone(), count: *count, set: *set });
+        }
+        let reason = SuggestReason::Merged { parts };
+        for tag_id in group {
+            out.push(tag_id, reason.clone(), None);
+        }
+    }
+
+    /// The tags on more than half of the last [`USUAL_WINDOW`] expenses carrying `tag_id`, the
+    /// expense being edited left out: most used first, then the latest, then the id; none while
+    /// fewer than [`COMPANION_MIN_CARRIERS`] expenses carry it.
+    fn companions(&self, tag_id: i64, exclude: Option<i64>) -> Vec<i64> {
+        let Some(carrying) = self.carrying.get(&tag_id) else { return Vec::new() };
+        let window: Vec<(usize, &[i64])> = carrying
+            .iter()
+            .filter(|(id, _)| Some(*id) != exclude)
+            .take(USUAL_WINDOW)
+            .enumerate()
+            .map(|(position, (_, tags))| (position, tags.as_slice()))
+            .collect();
+        let total = window.len();
+        if total < COMPANION_MIN_CARRIERS {
+            return Vec::new();
+        }
+        ranked_counts(window.into_iter())
+            .into_iter()
+            .filter(|(tag, count, _)| {
+                *tag != tag_id && usize::try_from(*count).unwrap_or(usize::MAX).saturating_mul(USUAL_SHARE) > total
+            })
+            .map(|(tag, _, _)| tag)
+            .collect()
+    }
+
+    fn tag_name(&self, tag_id: i64) -> Option<String> {
+        self.tags.iter().find(|tag| tag.id == tag_id).map(|tag| tag.name.clone())
     }
 
     fn same_item(&self, out: &mut Ranked, charge: bool, part: &Part, zone: &DeviceZone) {
@@ -376,8 +488,15 @@ impl TagIndex {
         }
     }
 
-    /// Tags whose every name word is a word of the payee or the note, the most specific first.
+    /// Rule 3: the named tags, pushed.
     fn tag_names(&self, out: &mut Ranked, note: &[Part], payee: Option<&str>) {
+        for tag in self.named(note, payee) {
+            out.push(tag.id, SuggestReason::TagName, None);
+        }
+    }
+
+    /// Tags whose every name word is a word of the payee or the note, the most specific first.
+    fn named(&self, note: &[Part], payee: Option<&str>) -> Vec<&TagWords> {
         let mut words: Vec<String> = note.iter().flat_map(|part| part.tokens.iter().cloned()).collect();
         words.extend(payee.map(name_words).unwrap_or_default().into_iter().filter(|word| !is_generic(word)));
         let mut found: Vec<&TagWords> = self
@@ -395,9 +514,7 @@ impl TagIndex {
                 .then_with(|| left.name.cmp(&right.name))
                 .then_with(|| left.id.cmp(&right.id))
         });
-        for tag in found {
-            out.push(tag.id, SuggestReason::TagName, None);
-        }
+        found
     }
 
     /// The one tag whose name says the charge: a name that is exactly the charge word first
@@ -479,6 +596,11 @@ pub const USUAL_WINDOW: usize = 20;
 pub const USUAL_MAX: usize = 4;
 /// A usual tag is on more than `1 / USUAL_SHARE` of the window.
 const USUAL_SHARE: usize = 2;
+/// A merged group holds at most this many tags (decision 67).
+pub const MERGED_MAX: usize = 4;
+/// A tag has companions only once at least this many expenses carry it: one or two expenses
+/// say nothing about what usually goes with it.
+pub const COMPANION_MIN_CARRIERS: usize = 3;
 
 fn learned_reason(charge: bool, payee: &str, count: u32, set: bool) -> SuggestReason {
     let payee = payee.to_string();
@@ -566,17 +688,18 @@ pub(crate) fn usual_set(entries: &[(usize, &[i64])], mode: PayeeTagMode) -> Vec<
     }
 }
 
-/// At most `limit` of a query's tags, but never part of a leading payee set (decision 50).
+/// At most `limit` of a query's tags, but never part of a leading payee set (decision 50) or
+/// merged group (decision 67): the tags with the first tag's reason.
 pub fn limited(found: Vec<SuggestedTag>, limit: usize) -> Vec<SuggestedTag> {
-    let set = found
-        .iter()
-        .take_while(|found| {
-            matches!(
-                found.reason,
-                SuggestReason::LearnedPayee { set: true, .. } | SuggestReason::LearnedPayeeFee { set: true, .. }
-            )
-        })
-        .count();
+    let leading = found.first().map(|first| &first.reason).filter(|reason| {
+        matches!(
+            reason,
+            SuggestReason::LearnedPayee { set: true, .. }
+                | SuggestReason::LearnedPayeeFee { set: true, .. }
+                | SuggestReason::Merged { .. }
+        )
+    });
+    let set = leading.map_or(0, |leading| found.iter().take_while(|found| &found.reason == leading).count());
     let keep = if limit == 0 { 0 } else { limit.max(set) };
     found.into_iter().take(keep).collect()
 }
