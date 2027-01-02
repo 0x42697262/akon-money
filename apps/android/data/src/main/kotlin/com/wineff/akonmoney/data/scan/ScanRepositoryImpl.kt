@@ -12,6 +12,7 @@ import com.wineff.akonmoney.domain.model.ExpenseDraft
 import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.RateNeed
 import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanBatchDuplicate
 import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanCurrencySource
 import com.wineff.akonmoney.domain.model.ScanCurrencySum
@@ -23,6 +24,7 @@ import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanParse
 import com.wineff.akonmoney.domain.model.ScanProblem
+import com.wineff.akonmoney.domain.model.ScanReadability
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
@@ -100,6 +102,25 @@ internal class ScanRepositoryImpl(
             )
         }
     }
+
+    override suspend fun batchDuplicates(
+        queries: List<ScanDuplicateQuery>,
+        photos: List<Int>,
+    ): List<ScanBatchDuplicate> = runner.call {
+        val inputs = queries.map {
+            DuplicateQueryInput(it.amountMinor, it.currencyCode, it.date.toString(), it.note, it.sharedNote)
+        }
+        store.findDuplicatesInBatch(inputs, photos.map { it.toUInt() }, zoneId()).map {
+            ScanBatchDuplicate(
+                it.rowIndex.toInt(),
+                sameNamed<ScanDuplicateMatch>(it.matched),
+                it.earlierRow.toInt(),
+            )
+        }
+    }
+
+    override fun readability(page: OcrPage): ScanReadability =
+        runner.onSession { core.receiptReadability(page.toInput()) }.let { ScanReadability(it.median, it.minimum) }
 
     override suspend fun totals(rows: List<ScanAmount>, currencyCode: String, printedTotalMinor: Long?): ScanTotals =
         runner.call {
