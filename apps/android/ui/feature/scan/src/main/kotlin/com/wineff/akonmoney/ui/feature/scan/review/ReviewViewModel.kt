@@ -92,9 +92,7 @@ class ReviewViewModel(
         ReviewTagData(all, tagGroups(all, prefs.categories), prefs.categories)
     }
 
-    private val derivations =
-        ReviewDerivations(batch, scans, rateBook, { today }) { code -> eventChannel.send(ReviewEvent.Error(code)) }
-    private val notes: Flow<Map<Long, ScanNote>> = derivations.notes
+    private val derivations = ReviewDerivations(batch, scans, rateBook, { today }, viewModelScope, eventChannel)
     private val derived = derivations.derived
     private val ui =
         combine(selection, dialog, picker, highlighted, saving) { selected, open, pick, flash, busy ->
@@ -137,7 +135,8 @@ class ReviewViewModel(
         markLostFollowUps()
         viewModelScope.launch { batch.collect { savedState[ScanConstants.REVIEW_KEY] = it } }
         viewModelScope.launch { session.batch.collect { followUps(it) } }
-        viewModelScope.launch { notes.collect { lastNotes = it } }
+        viewModelScope.launch { derivations.matches.collect { derivations.reopen(batch, it) } }
+        viewModelScope.launch { derivations.notes.collect { lastNotes = it } }
         viewModelScope.launch {
             selection.collect { savedState[ScanConstants.SELECTION_KEY] = it?.let { ids -> ArrayList(ids) } }
         }
@@ -223,9 +222,7 @@ class ReviewViewModel(
     }
 
     fun undoExpired() {
-        val dropped = undoSnapshot ?: return
-        undoSnapshot = null
-        releaseGone(dropped)
+        undoSnapshot?.also { undoSnapshot = null }?.let(::releaseGone)
     }
 
     private fun releaseGone(snapshot: SavedBatchReview) =

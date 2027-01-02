@@ -307,3 +307,8 @@ fun SavedBatchReview.sessionIdsGoneFrom(vararg kept: SavedBatchReview?): List<Lo
     val keys = kept.flatMap { it?.photos.orEmpty() }.map { it.key }.toSet()
     return photos.filter { it.key !in keys }.mapNotNull { it.sessionId }
 }
+
+fun SavedBatchReview.reopened(stale: (SavedRow) -> Boolean): SavedBatchReview? {
+    if (ready.none { review -> review.rows.any(stale) }) return null
+    return mapReviews { review -> review.mapRows { if (stale(it)) it.copy(duplicate = DuplicateChoice.Open) else it } }
+}

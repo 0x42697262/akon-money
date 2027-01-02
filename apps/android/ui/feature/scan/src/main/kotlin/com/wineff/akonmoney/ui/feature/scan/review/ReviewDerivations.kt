@@ -11,13 +11,18 @@ import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.scan.ScanRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -49,14 +54,35 @@ internal suspend fun reviewDraft(
     )
 }
 
+internal data class BatchQuery(val rowId: Long, val query: ScanDuplicateQuery, val photo: Int, val saved: Boolean)
+
+internal data class DuplicateMatches(
+    val queries: List<BatchQuery>?,
+    val saved: Map<Long, Expense>,
+    val earlier: Map<Long, Int>,
+) {
+    val matched: Set<Long> get() = saved.keys + earlier.keys
+}
+
 internal class ReviewDerivations(
     batch: Flow<SavedBatchReview?>,
     private val scans: ScanRepository,
     rateBook: ReviewRates,
     private val today: () -> LocalDate,
-    private val onError: suspend (ErrorCode) -> Unit,
+    scope: CoroutineScope,
+    private val events: SendChannel<ReviewEvent>,
 ) {
-    private data class BatchQuery(val rowId: Long, val query: ScanDuplicateQuery, val photo: Int, val saved: Boolean)
+    private suspend fun onError(code: ErrorCode) = events.send(ReviewEvent.Error(code))
+
+    fun reopen(batch: MutableStateFlow<SavedBatchReview?>, found: DuplicateMatches) {
+        batch.value = reopened(batch.value ?: return, found) ?: return
+    }
+
+    private fun reopened(current: SavedBatchReview, found: DuplicateMatches): SavedBatchReview? {
+        if (found.queries == null || found.queries != queriesOf(current)) return null
+        val matched = found.matched
+        return current.reopened { it.duplicate != DuplicateChoice.Open && it.id !in matched }
+    }
 
     private data class PhotoAmounts(
         val key: String,
@@ -124,23 +150,34 @@ internal class ReviewDerivations(
                 }.toMap()
             }.onStart { emit(emptyMap()) }
 
-    private val duplicates =
+    fun queriesOf(current: SavedBatchReview): List<BatchQuery> = current.photos.flatMap { photo ->
+        val review = photo.review ?: return@flatMap emptyList()
+        val saved = review.rows.filter { it.saved }.map { it.id }.toSet()
+        duplicateQueries(review).map { (id, query) -> BatchQuery(id, query, photo.number, id in saved) }
+    }
+
+    val matches: Flow<DuplicateMatches> =
         batch.filterNotNull()
-            .map { current ->
-                current.photos.flatMap { photo ->
-                    val review = photo.review ?: return@flatMap emptyList()
-                    val saved = review.rows.filter { it.saved }.map { it.id }.toSet()
-                    duplicateQueries(review).map { (id, query) -> BatchQuery(id, query, photo.number, id in saved) }
-                }
-            }
+            .map(::queriesOf)
             .distinctUntilChanged()
-            .mapLatest { queries -> findDuplicates(queries.map { it.rowId to it.query }) to findInBatch(queries) }
-            .onStart { emit(emptyMap<Long, Expense>() to emptyMap()) }
+            .mapLatest { queries ->
+                val saved = findDuplicates(queries.map { it.rowId to it.query })
+                val earlier = findInBatch(queries)
+                DuplicateMatches(
+                    queries.takeIf {
+                        saved != null && earlier != null
+                    },
+                    saved.orEmpty(),
+                    earlier.orEmpty(),
+                )
+            }
+            .onStart { emit(DuplicateMatches(null, emptyMap(), emptyMap())) }
+            .shareIn(scope, SharingStarted.Eagerly, 1)
 
     val derived: Flow<ReviewDerived> =
         combine(
-            combine(notes, totals, duplicates, conversions, rateBook.rates) { note, total, found, main, rate ->
-                ReviewDerived(note, total, found.first, main, rate, earlier = found.second)
+            combine(notes, totals, matches, conversions, rateBook.rates) { note, total, found, main, rate ->
+                ReviewDerived(note, total, found.saved, main, rate, earlier = found.earlier)
             },
             batchTotals,
         ) { value, all -> value.copy(batchTotals = all) }
@@ -158,28 +195,29 @@ internal class ReviewDerivations(
                 )
         }
 
-    private suspend fun findInBatch(queries: List<BatchQuery>): Map<Long, Int> {
+    private suspend fun findInBatch(queries: List<BatchQuery>): Map<Long, Int>? {
         if (queries.map { it.photo }.distinct().size < 2) return emptyMap()
         return try {
             scans.batchDuplicates(queries.map { it.query }, queries.map { it.photo }, queries.map { it.saved })
                 .associate { found -> queries[found.rowIndex].rowId to queries[found.earlierRow].photo }
         } catch (error: DomainError) {
             onError(error.code)
-            emptyMap()
+            null
         }
     }
 
-    private suspend fun findDuplicates(queries: List<Pair<Long, ScanDuplicateQuery>>) = if (queries.isEmpty()) {
-        emptyMap()
-    } else {
-        try {
-            scans.duplicates(queries.map { it.second }).associate { found ->
-                queries[found.rowIndex].first to
-                    found.expense
-            }
-        } catch (error: DomainError) {
-            onError(error.code)
+    private suspend fun findDuplicates(queries: List<Pair<Long, ScanDuplicateQuery>>): Map<Long, Expense>? =
+        if (queries.isEmpty()) {
             emptyMap()
+        } else {
+            try {
+                scans.duplicates(queries.map { it.second }).associate { found ->
+                    queries[found.rowIndex].first to
+                        found.expense
+                }
+            } catch (error: DomainError) {
+                onError(error.code)
+                null
+            }
         }
-    }
 }

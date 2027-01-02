@@ -24,6 +24,7 @@ import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.navigation.Route
 import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.core.testing.afterProcessDeath
+import com.wineff.akonmoney.ui.feature.scan.review.DuplicateChoice
 import com.wineff.akonmoney.ui.feature.scan.review.PhotoPhase
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewEvent
 import com.wineff.akonmoney.ui.feature.scan.review.ReviewLoad
@@ -408,6 +409,56 @@ class ReviewBatchTest {
         viewModel.skipDuplicate(rowsOf(viewModel, SECOND).first().id)
         advanceUntilIdle()
         assertEquals(1, rowsOf(viewModel, THIRD).first().duplicate?.photoNumber)
+    }
+
+    @Test
+    fun `a skipped later copy is saved again once the copy it matched is unchecked`() = runTest(dispatcher) {
+        val viewModel = copies(RECEIPT_PHOTO, SAME_RECEIPT)
+        viewModel.skipAllDuplicates()
+        advanceUntilIdle()
+        assertEquals(5, viewModel.state.value.savedCount)
+        rowsOf(viewModel, FIRST).filter { it.included }.forEach { viewModel.toggleIncluded(it.id) }
+        advanceUntilIdle()
+        assertTrue(rowsOf(viewModel, SECOND).all { it.duplicate == null })
+        assertEquals(5, viewModel.state.value.savedCount)
+        viewModel.save()
+        advanceUntilIdle()
+        assertEquals(5, fake.saved.single().size)
+    }
+
+    @Test
+    fun `a kept later copy goes back to open when its match goes away and comes back`() = runTest(dispatcher) {
+        val viewModel = copies(RECEIPT_PHOTO, SAME_RECEIPT)
+        val first = rowsOf(viewModel, FIRST).first().id
+        val second = rowsOf(viewModel, SECOND).first().id
+        viewModel.keepDuplicate(second)
+        advanceUntilIdle()
+        assertEquals(null, rowsOf(viewModel, SECOND).first().duplicate)
+        viewModel.toggleIncluded(first)
+        advanceUntilIdle()
+        viewModel.toggleIncluded(first)
+        advanceUntilIdle()
+        assertEquals(DuplicateChoice.Open, rowsOf(viewModel, SECOND).first().duplicate?.choice)
+    }
+
+    @Test
+    fun `choices restored after process death are kept until the matches are known`() = runTest(dispatcher) {
+        val saved = SavedStateHandle()
+        val session = session()
+        session.startBatch(RECEIPT_PHOTO, ScanCrop.Full)
+        session.addPhoto(SAME_RECEIPT, ScanCrop.Full)
+        advanceUntilIdle()
+        val first = loaded(saved, session)
+        first.skipAllDuplicates()
+        advanceUntilIdle()
+        val restored = review(session(), saved.afterProcessDeath())
+        advanceUntilIdle()
+        assertEquals(5, restored.state.value.savedCount)
+        assertTrue(
+            rowsOf(restored, SECOND).filter {
+                it.included
+            }.all { it.duplicate?.choice == DuplicateChoice.Skipped },
+        )
     }
 
     @Test
