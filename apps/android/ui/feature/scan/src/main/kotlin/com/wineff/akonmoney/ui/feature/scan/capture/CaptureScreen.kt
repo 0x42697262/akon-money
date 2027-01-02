@@ -131,7 +131,7 @@ fun ScanCaptureScreen(route: Route.ScanCapture) {
         }
     CaptureEffects(viewModel, launchers)
     BackHandler(onBack = viewModel::leave)
-    val actions = rememberCaptureActions(viewModel, imageCapture, launchers)
+    val actions = rememberCaptureActions(viewModel, imageCapture, launchers, route.target)
     when (val step = state.step) {
         CaptureStep.Camera -> CameraContent(imageCapture, actions, state.added)
 
@@ -182,6 +182,7 @@ private fun rememberCaptureActions(
     viewModel: CaptureViewModel,
     imageCapture: ImageCapture,
     launchers: CaptureLaunchers,
+    target: String?,
 ): CaptureActions {
     val navigator = LocalRouteNavigator.current
     val context = LocalContext.current
@@ -189,7 +190,7 @@ private fun rememberCaptureActions(
         CaptureActions(
             onClose = viewModel::leave,
             onShutter = { takePhoto(imageCapture, viewModel) },
-            onGallery = { navigator.replace(Route.ScanCapture(ScanSource.Gallery)) },
+            onGallery = { navigator.replace(Route.ScanCapture(ScanSource.Gallery, target)) },
             onAllow = launchers.requestCamera,
             onOpenSettings = {
                 val uri = Uri.fromParts(SETTINGS_SCHEME, context.packageName, null)
