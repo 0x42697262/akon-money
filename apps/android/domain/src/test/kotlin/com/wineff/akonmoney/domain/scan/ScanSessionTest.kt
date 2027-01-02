@@ -134,6 +134,14 @@ private class FakeSettings(initial: ScanSettings = ScanSettings()) : ScanSetting
         state.value = state.value.copy(reader = reader)
     }
 
+    override suspend fun setDetail(detail: ScanDetail) {
+        state.value = state.value.copy(detail = detail)
+    }
+
+    override suspend fun setLayout(layout: ScanReviewLayout) {
+        state.value = state.value.copy(layout = layout)
+    }
+
     override fun modelCatalog(): List<ModelCatalogEntry> = emptyList()
 }
 

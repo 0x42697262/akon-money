@@ -62,6 +62,8 @@ object PreferenceKeys {
     const val PURE_BLACK = "akon-money:pure-black:v1"
     const val SCAN_SUGGEST_TAGS = "akon-money:scan-suggest-tags:v1"
     const val SCAN_READER = "akon-money:scan-reader:v1"
+    const val SCAN_PROGRESS_DETAIL = "akon-money:scan-progress-detail:v1"
+    const val SCAN_REVIEW_LAYOUT = "akon-money:scan-review-layout:v1"
     const val DYNAMIC_COLOR = "akon-money:dynamic-color:v1"
     const val HOME_START_PAGE = "akon-money:home-start-page:v1"
     const val HISTORY_START_PAGE = "akon-money:history-start-page:v1"
@@ -210,6 +212,8 @@ object PreferenceCodec {
             PreferenceKeys.PURE_BLACK to ::isBoolean,
             PreferenceKeys.SCAN_SUGGEST_TAGS to ::isBoolean,
             PreferenceKeys.SCAN_READER to ScanSettingsCodec::isReader,
+            PreferenceKeys.SCAN_PROGRESS_DETAIL to ScanSettingsCodec::isDetail,
+            PreferenceKeys.SCAN_REVIEW_LAYOUT to ScanSettingsCodec::isLayout,
             PreferenceKeys.DYNAMIC_COLOR to ::isBoolean,
             PreferenceKeys.HOME_START_PAGE to homePages.accepts(LAST_VIEWED),
             PreferenceKeys.HOME_LAST_PAGE to homePages.accepts(),

@@ -54,7 +54,16 @@ interface ScanImages {
 
 enum class ScanReader { Automatic, Small, Tiny }
 
-data class ScanSettings(val suggestTags: Boolean = true, val reader: ScanReader = ScanReader.Automatic)
+enum class ScanDetail { Minimal, Standard, Detailed, Technical }
+
+enum class ScanReviewLayout { Sections, Tabs }
+
+data class ScanSettings(
+    val suggestTags: Boolean = true,
+    val reader: ScanReader = ScanReader.Automatic,
+    val detail: ScanDetail = ScanDetail.Detailed,
+    val layout: ScanReviewLayout = ScanReviewLayout.Sections,
+)
 
 data class ModelSource(val label: String, val url: String)
 
@@ -77,6 +86,10 @@ interface ScanSettingsRepository {
     suspend fun setSuggestTags(enabled: Boolean)
 
     suspend fun setReader(reader: ScanReader)
+
+    suspend fun setDetail(detail: ScanDetail)
+
+    suspend fun setLayout(layout: ScanReviewLayout)
 
     fun modelCatalog(): List<ModelCatalogEntry>
 }
