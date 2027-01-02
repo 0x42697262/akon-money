@@ -5,9 +5,9 @@
 use akon_ffi::error::FfiError;
 use akon_ffi::receipts::{
     parse_receipt, receipt_note, receipt_shared_note_max_chars, DuplicateMatchOut, DuplicateQueryInput, OcrLineInput,
-    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReceiptConfirmationOut, ReceiptLineOut, ReceiptLineReasonOut,
-    ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut, SuggestKindInput,
-    SuggestQueryInput, SuggestReasonOut,
+    OcrPageInput, OcrPointInput, PayeeTagModeInput, ReasonPartOut, ReceiptConfirmationOut, ReceiptLineOut,
+    ReceiptLineReasonOut, ReceiptProblemOut, ReceiptRowFlagOut, ReceiptRowKindOut, ReceiptTotalSourceOut,
+    SuggestKindInput, SuggestQueryInput, SuggestReasonOut,
 };
 use akon_ffi::records::{NewExpenseInput, NewTagInput};
 use akon_ffi::store_object::Store;
@@ -457,6 +457,34 @@ fn a_payee_set_crosses_whole_with_its_count_in_every_mode() {
     let old = found(OLD);
     assert_eq!(old.len(), LIMIT as usize);
     assert_eq!(old[0].reason, SuggestReasonOut::LearnedPayee { payee: "Zed Cruz".into(), count: 3, set: false });
+}
+
+#[test]
+fn a_named_tag_and_its_companions_cross_as_one_merged_group() {
+    let store = store("merged-group");
+    let zed = store.create_tag(tag("Zed")).unwrap();
+    let card = store.create_tag(tag("CC Payment")).unwrap();
+    for notes in ["Steam wallet", "", "Music plan"] {
+        store.create_expense(draft(50_000, notes, vec![zed.id, card.id]), MANILA.into()).unwrap();
+    }
+    store.create_expense(draft(50_000, "Payment · ZED", vec![card.id]), MANILA.into()).unwrap();
+    let query = SuggestQueryInput {
+        note: "Payment · ZED".into(),
+        payee: Some("ZED".into()),
+        kind: SuggestKindInput::Item,
+        exclude_expense_id: None,
+    };
+    let merged = SuggestReasonOut::Merged {
+        parts: vec![ReasonPartOut::TagName, ReasonPartOut::Companions { tags: vec!["CC Payment".into()] }],
+    };
+    for mode in [PayeeTagModeInput::UsualTags, PayeeTagModeInput::MostUsedTag, PayeeTagModeInput::MostCommonSet] {
+        let found = store.suggest_tags(vec![query.clone()], None, MANILA.into(), 1, mode).unwrap().remove(0);
+        assert_eq!(
+            found.into_iter().map(|found| (found.tag_id, found.reason)).collect::<Vec<_>>(),
+            [(zed.id, merged.clone()), (card.id, merged.clone())],
+            "{mode:?}: a limit of 1 never cuts the group"
+        );
+    }
 }
 
 fn statement() -> OcrPageInput {
