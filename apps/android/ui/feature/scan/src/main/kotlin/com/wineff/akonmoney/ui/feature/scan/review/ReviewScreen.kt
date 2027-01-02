@@ -24,6 +24,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -148,7 +149,7 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
 )
 
 @Composable
-private fun ReviewEvents(
+internal fun ReviewEvents(
     viewModel: ReviewViewModel,
     snackbarHostState: SnackbarHostState,
     listState: LazyListState,
@@ -160,6 +161,8 @@ private fun ReviewEvents(
     val resources = LocalResources.current
     val locale = currentLocale()
     val scope = rememberCoroutineScope()
+    var shown by remember { mutableIntStateOf(0) }
+    var latestUndoable by remember { mutableIntStateOf(0) }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -171,16 +174,24 @@ private fun ReviewEvents(
                 is ReviewEvent.Error ->
                     scope.launch { snackbarHostState.showSnackbar(errorMessage(resources, event.code)) }
 
-                is ReviewEvent.Message -> scope.launch {
+                is ReviewEvent.Message -> {
                     val undoable = event.kind in UNDOABLE
-                    snackbarHostState.currentSnackbarData?.dismiss()
-                    val result =
-                        snackbarHostState.showSnackbar(
-                            message = messageText(resources, event, locale),
-                            actionLabel = if (undoable) resources.getString(R.string.review_undo) else null,
-                            duration = SnackbarDuration.Short,
-                        )
-                    if (result == SnackbarResult.ActionPerformed) viewModel.undo()
+                    shown += 1
+                    val mine = shown
+                    if (undoable) latestUndoable = mine
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        val result =
+                            snackbarHostState.showSnackbar(
+                                message = messageText(resources, event, locale),
+                                actionLabel = if (undoable) resources.getString(R.string.review_undo) else null,
+                                duration = SnackbarDuration.Short,
+                            )
+                        when {
+                            result == SnackbarResult.ActionPerformed -> viewModel.undo()
+                            undoable && mine == latestUndoable -> viewModel.undoExpired()
+                        }
+                    }
                 }
 
                 is ReviewEvent.Navigate -> navigator.navigate(event.route)
