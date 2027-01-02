@@ -128,6 +128,10 @@ enum class ScanDuplicateMatch { Likely, Possible }
 
 data class ScanDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val expense: Expense)
 
+data class ScanBatchDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val earlierRow: Int)
+
+data class ScanReadability(val median: Double?, val minimum: Double)
+
 data class ScanAmount(
     val amountMinor: Long,
     val currencyCode: String,

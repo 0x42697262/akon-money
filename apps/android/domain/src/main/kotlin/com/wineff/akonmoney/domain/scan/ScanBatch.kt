@@ -11,6 +11,8 @@ data class ScanTimings(
     val meanConfidence: Double?,
     val parseMillis: Long?,
     val tagsMillis: Long?,
+    val median: Double? = null,
+    val unreadableBelow: Double? = null,
 )
 
 sealed interface ScanPhotoState {
@@ -31,6 +33,7 @@ data class ScanPhoto(
     val state: ScanPhotoState,
     val removed: Boolean = false,
     val target: String? = null,
+    val number: Int = 0,
 ) {
     val settled: Boolean get() = state is ScanPhotoState.Done || state is ScanPhotoState.Failed
 }

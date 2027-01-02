@@ -16,6 +16,7 @@ import com.wineff.akonmoney.domain.model.ScanNote
 import com.wineff.akonmoney.domain.model.ScanParse
 import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanProblem
+import com.wineff.akonmoney.domain.model.ScanReadability
 import com.wineff.akonmoney.domain.model.ScanRow
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.ScanTotals
@@ -109,6 +110,9 @@ private fun parseOf(rows: List<ScanRow>, problems: List<ScanProblem> = emptyList
 
 private class BatchScans : ScanRepository {
     var byLines: (OcrPage) -> ScanParse = { parseOf(listOf(item("ADOBO", 39_000))) }
+    var readable: ScanReadability? = null
+
+    override fun readability(page: OcrPage): ScanReadability? = readable
 
     override suspend fun parse(page: OcrPage, currencyCode: String): ScanParse = byLines(page)
 
@@ -395,6 +399,89 @@ class ScanBatchTest {
     }
 
     @Test
+    fun `a failed photo read alone is deleted at once, since nothing can read it again`() = runTest {
+        images.failures[BLURRY] = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
+        session().startBatch(BLURRY, ScanCrop.Full)
+        advanceUntilIdle()
+        assertTrue(BLURRY in images.discarded)
+    }
+
+    @Test
+    fun `a failed first photo is kept while more photos are coming`() = runTest {
+        images.failures[BLURRY] = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
+        val session = session()
+        session.startBatch(BLURRY, ScanCrop.Full, more = true)
+        advanceUntilIdle()
+        session.addPhoto(FIRST, ScanCrop.Full)
+        advanceUntilIdle()
+        assertFalse(BLURRY in images.discarded)
+        assertEquals(2, session.batch.value.shown.size)
+    }
+
+    @Test
+    fun `a removed waiting photo is deleted when its undo expires, and cannot come back`() = runTest {
+        images.gates[FIRST] = CompletableDeferred()
+        val session = session()
+        session.startBatch(FIRST, ScanCrop.Full)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
+        advanceUntilIdle()
+        val third = session.batch.value.shown[1].id
+        assertTrue(session.remove(third))
+        session.expire(third)
+        advanceUntilIdle()
+        assertTrue(THIRD in images.discarded)
+        session.restore(third)
+        images.gates.getValue(FIRST).complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(FIRST), images.reads)
+        assertEquals(1, session.batch.value.shown.size)
+    }
+
+    @Test
+    fun `each photo keeps its number when an earlier one is removed`() = runTest {
+        images.gates[FIRST] = CompletableDeferred()
+        val session = session()
+        session.startBatch(FIRST, ScanCrop.Full)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2, 3), session.batch.value.shown.map { it.number })
+        assertTrue(session.remove(session.batch.value.shown[1].id))
+        images.gates.getValue(FIRST).complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(1, 3), assertNotNull(session.takeBatch()).map { it.number })
+    }
+
+    @Test
+    fun `a blurry photo keeps the median score and the blurry line of the rule`() = runTest {
+        images.pages[BLURRY] = OcrPage(1, 1, listOf(OcrLine("A", 0.41, emptyList())), STATS)
+        scans.byLines = { parseOf(emptyList(), listOf(ScanProblem.Unreadable)) }
+        scans.readable = ScanReadability(MEDIAN, MINIMUM)
+        val session = session()
+        session.startBatch(BLURRY, ScanCrop.Full)
+        advanceUntilIdle()
+        val failed = assertIs<ScanPhotoState.Failed>(session.batch.value.shown.single().state)
+        assertEquals(ScanFailure.Unreadable, failed.failure)
+        assertEquals(MEDIAN, failed.timings?.median)
+        assertEquals(MINIMUM, failed.timings?.unreadableBelow)
+        assertEquals(STATS, failed.timings?.ocr)
+    }
+
+    @Test
+    fun `a batch still collecting photos is never finished and never announced`() = runTest {
+        val session = session()
+        session.startBatch(FIRST, ScanCrop.Full, more = true)
+        advanceUntilIdle()
+        assertIs<ScanPhotoState.Done>(session.batch.value.shown.single().state)
+        assertFalse(session.batch.value.finished)
+        assertTrue(notifications.events.isEmpty())
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
+        advanceUntilIdle()
+        assertTrue(session.batch.value.finished)
+        assertEquals(listOf("ready:2"), notifications.events)
+    }
+
+    @Test
     fun `the thumbnail keeps the shape of the photo at a small size`() {
         val preview = ScanPreview(WIDE, TALL, IntArray(WIDE * TALL) { it })
         val small = preview.scaledTo(THUMB_SIDE)
@@ -411,5 +498,7 @@ class ScanBatchTest {
         const val WIDE = 100
         const val TALL = 200
         const val THUMB_SIDE = 96
+        const val MEDIAN = 0.41
+        const val MINIMUM = 0.5
     }
 }

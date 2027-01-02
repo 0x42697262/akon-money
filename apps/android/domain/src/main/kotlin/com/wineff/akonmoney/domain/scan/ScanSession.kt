@@ -118,6 +118,7 @@ class ScanSession(
 
     fun doneAdding() {
         mutate { it.copy(collecting = false) }
+        dropUnusable()
         announce()
     }
 
@@ -126,6 +127,18 @@ class ScanSession(
         val removable = photo != null && photo.state !is ScanPhotoState.Reading
         if (removable) mutate { batch -> batch.mapPhoto(id) { it.copy(removed = true) } }
         removable
+    }
+
+    fun expire(id: Long) {
+        val path =
+            synchronized(lock) {
+                val photo = batchState.value.photos.firstOrNull { it.id == id && it.removed && it.target == null }
+                photo?.let {
+                    mutate { batch -> batch.copy(photos = batch.photos.filterNot { item -> item.id == id }) }
+                    sources.remove(id)?.path
+                }
+            }
+        path?.let { discardLater(listOf(it)) }
     }
 
     fun restore(id: Long) {
@@ -222,7 +235,9 @@ class ScanSession(
         sources[id] = source
         if (target == null) fromCamera = source.fromCamera
         mutate { batch ->
-            val photo = ScanPhoto(id, source.fromCamera, thumbnail, ScanPhotoState.Waiting, target = target)
+            val number = if (target == null) batch.photos.count { it.target == null } + 1 else 0
+            val photo =
+                ScanPhoto(id, source.fromCamera, thumbnail, ScanPhotoState.Waiting, target = target, number = number)
             batch.copy(photos = batch.photos + photo, collecting = if (target == null) more else batch.collecting)
         }
         id
@@ -266,9 +281,29 @@ class ScanSession(
         val outcome = runCatching { readAndParse(id, source) }
         outcome.exceptionOrNull()?.let { if (it is CancellationException) throw it }
         val result = outcome.getOrElse { failure -> ScanPhotoState.Failed(ScanFailure.Error(codeOf(failure))) }
-        if (result is ScanPhotoState.Done || !source.keepOnFailure) withContext(NonCancellable) { forget(id, source) }
+        if (result is ScanPhotoState.Done || !source.keepOnFailure || !retryable(id)) {
+            withContext(NonCancellable) { forget(id, source) }
+        }
         val millis = (elapsedNanos() - started) / NANOS_PER_MILLI
         setState(id, if (result is ScanPhotoState.Done) result.copy(millis = millis) else result)
+    }
+
+    private fun retryable(id: Long): Boolean {
+        val batch = batchState.value
+        val photo = batch.photos.firstOrNull { it.id == id } ?: return false
+        return photo.target != null || batch.collecting || batch.shown.size > 1
+    }
+
+    private fun dropUnusable() {
+        val paths =
+            synchronized(lock) {
+                val batch = batchState.value
+                val single = batch.shown.singleOrNull()?.takeIf {
+                    it.state is ScanPhotoState.Failed && !batch.collecting
+                }
+                listOfNotNull(single?.let { sources.remove(it.id)?.path })
+            }
+        discardLater(paths)
     }
 
     private suspend fun forget(id: Long, source: Source) {
@@ -298,8 +333,11 @@ class ScanSession(
         val parseMillis = (elapsedNanos() - parseStart) / NANOS_PER_MILLI
         val timings = timingsOf(page, parseMillis, null)
         return when {
-            parse.rows.isEmpty() && ScanProblem.Unreadable in parse.problems ->
-                ScanPhotoState.Failed(ScanFailure.Unreadable, timings)
+            parse.rows.isEmpty() && ScanProblem.Unreadable in parse.problems -> {
+                val readable = scans.readability(page)
+                val blurry = timings.copy(median = readable?.median, unreadableBelow = readable?.minimum)
+                ScanPhotoState.Failed(ScanFailure.Unreadable, blurry)
+            }
 
             parse.rows.isEmpty() -> ScanPhotoState.Failed(ScanFailure.NoRows, timings)
 
