@@ -93,11 +93,15 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   The owner has a tag named after a payee ("Zed"), and every expense carrying it also carries
   "CC Payment"; older scans of that payee were saved with "CC Payment" alone under the 0.12.0
   one-tag rule. Rule 1 won first, so the Scan review applied "CC Payment" alone, the owner saved
-  it that way, and the loop fed itself. Now, when rule 3 names a tag for an item row (Scan or the
-  editor), one group goes first: the named tags (rule 3's order), then their **companions** (the
-  tags on more than half of the last 20 expenses carrying the named tag, `USUAL_WINDOW`; every
-  expense counts, with a note or without; the edited expense is left out; most used first, then
-  the latest, then the tag id), then the payee's learned set in the current mode ("most used tag
+  it that way, and the loop fed itself. Now, when a tag is named by the scan's **payee** (every
+  word of the tag's name is a word of the payee), or, in the editor, by a **whole note part** (the
+  payee's stand-in: the part's words and the tag's words name each other, as in "zed", "Payment ·
+  ZED" or "Steam top-up · Zed"), one group goes first: those named tags (rule 3's order), then
+  their **companions** (the tags on more than half of the last 20 expenses carrying the named tag,
+  `USUAL_WINDOW`, once at least 3 carry it, `COMPANION_MIN_CARRIERS`: one or two expenses say
+  nothing about what usually goes with a tag; every expense counts, with a note or without; the
+  edited expense is left out and the 21st latest fills its place; most used first, then the
+  latest, then the tag id), then the payee's learned set in the current mode ("most used tag
   only": its one most used tag) for the tags not already in, at most 4 (`MERGED_MAX`). Every tag of
   the group carries the same `Merged { parts }` reason, whose parts say, in order, where its tags
   come from: `TagName`, `Companions { tags }` (the companions' names, only those kept), and
@@ -105,7 +109,16 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   name nor a companion brought. Kotlin joins the parts with " · ": "your tag name · usually with
   CC Payment", "your tag name · usually with CC Payment · you used these for ZED (8 times)". The
   group is a set to Kotlin and to `limited` (applied whole in Scan, first and whole in the editor,
-  never cut by a limit). A named tag with no companion and no learned tag to add keeps rule 3
+  never cut by a limit; a limit stops at the group's end, so a learned set's tags the cap left
+  after it are cut like any other). **The entry path decides the stand-in:** the query carries
+  its source (`SuggestSource`, FFI `SuggestSourceInput`: `Scan` or `Editor`), set by the data
+  layer (the Scan repository asks as `Scan`, the editor's tag repository as `Editor`), so a
+  receipt's item rows, which have no payee, never merge: their own history (same item, the note
+  part's learned set) stays first with no companions. A word inside a longer part never merges
+  either: with "nova snacks" last saved as [Snacks, Groceries] and three other Snacks expenses
+  carrying Dining Out, "nova snacks" still suggests [Groceries, Snacks] (the set modes) or
+  [Snacks, Groceries] (same item), as in 0.13.0, from Scan and the editor alike
+  (`a_receipt_item_keeps_its_own_history_first_without_companions`). A named tag with no companion and no learned tag to add keeps rule 3
   as it was (plain `TagName`, in its old place). A transfer tag is a companion only when it clears
   the same threshold. Charges (fee, tax and service rows) never merge: their one-tag rule (M1)
   stays. Generic words still never match a note, and a tag whose name has one ("CC Payment") is
@@ -128,8 +141,9 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   on one build: 34 µs (usual tags), 33 µs (most used tag only) and 46 µs (most common
   combination) per suggestion in release, 319, 318 and 427 µs in debug (`docs/facts.md` F-94). In
   0.14.0 the test also asks merged groups (a named tag with a companion): 29, 29 and 41 µs per
-  suggestion and a 49 ms build in release; 217, 206 and 278 µs and a 515 ms build in debug
-  (`docs/facts.md` F-98).
+  suggestion and a 49 ms build in release; 217, 206 and 278 µs and a 515 ms build in debug; with
+  the merge limited to a payee or the editor's whole note part, 34, 33 and 52 µs and a 54 ms build
+  in release on a loaded machine (`docs/facts.md` F-98).
 - **Scan review** (the mockup): suggested tags are dashed chips with "Suggested · <reason>" and a
   ✕ that dismisses them for the row; a tap accepts them (solid, with a ✕ that removes them). A
   row with a payee and no suggestion offers "＋ New tag: <payee>", which opens a sheet with the
@@ -161,9 +175,9 @@ per payee (decision 45) and no new screen. The memory must sync across the owner
   these numbers say the replay works, not how good the suggestions are on real data. A third
   argument picks the payee mode (`usual`, the default, `most-used` or `most-common-set`); on the
   fixture all three give 97.1 % top-1 and top-3, the same as 0.12.0 there. With merged
-  suggestions (0.14.0) all three modes still give 97.1 % top-1 and top-3; 27 rows now lead with a
-  merged group instead of a learned payee (usual tags, most common combination) or a same item
-  (most used tag only), all 27 hits.
+  suggestions (0.14.0) all three modes still give 97.1 % top-1 and top-3, and no fixture row leads
+  with a merged group: the fixture's notes name tags only by a word inside a longer part, and
+  the eval asks its typed notes as the editor (`SuggestSource::Editor`).
 
 ## Consequences
 
