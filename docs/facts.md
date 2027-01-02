@@ -174,6 +174,12 @@ file and symbol names are the stable part. Paths are relative to the repo root.
 |----|------|--------|-------------|
 | F-95 | With 10,000 expenses (five a day over 2,000 days, two sessions a day), one "Usually next" prediction with the index built takes 83 µs (usual tags), 89 µs (most used tag only) and 142 µs (most common combination) with a 13 ms first build and prediction in release; 1.5 to 1.9 ms with a 156 ms build in a debug build on a loaded machine (1.0 to 1.3 ms and 66 ms unloaded). Budget: 5 ms, asserted in release; a debug build is held to ten times it. Sliding sessions (review round 2) cost nothing measurable. A dismissal writes a settings row, which leaves the index's stamp as it was. | `one_prediction_stays_under_five_milliseconds_with_ten_thousand_expenses` and `the_kept_index_rebuilds_after_an_expense_write_and_not_after_a_dismissal` in `crates/store/tests/usually_next.rs` (`cargo test [--release] -p store --test usually_next one_prediction -- --nocapture`) | History can ask on every change signal; only the first prediction after an expense or tag write pays the build. |
 
+## Merged tag suggestions (0.14.0)
+
+| ID | Fact | Source | Consequence |
+|----|------|--------|-------------|
+| F-98 | With the same 10,000 tagged expenses, a third of them with a second tag and the benchmark's queries now including a named tag with a companion (a merged group, decision 67), one suggestion takes 29 µs (usual tags), 29 µs (most used tag only) and 41 µs (most common combination) with a 49 ms index build in release; 217, 206 and 278 µs with a 515 ms build in a debug build (budget: 5 ms, decision 48). On the synthetic fixture, `eval_tags` gives 97.1 % top-1 and top-3 in all three modes before and after the merge; 27 of 1,911 rows now lead with a merged group, all 27 hits. | `one_suggestion_stays_under_five_milliseconds_with_ten_thousand_expenses` in `crates/store/tests/tag_suggestions.rs` (`cargo test [--release] -p store --test tag_suggestions one_suggestion -- --nocapture`); `cargo run --release -p store --example eval_tags -- tests/fixtures/synthetic-v8.db Asia/Manila <mode>` | The companions window (at most 21 expenses per tag, kept in the index) costs nothing measurable; the merge stays well inside the budget and changes no fixture hit. |
+
 ## Scan currencies (0.13.0)
 
 | ID | Fact | Source | Consequence |

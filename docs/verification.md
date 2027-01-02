@@ -187,6 +187,15 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   comes back. Tap a chip instead: both turn solid. Save a transfer to another payee with [A,B,X]
   and one with [A,B,Y]: the next scan suggests only A and B. Three transfers to one payee tagged
   [A,B], [B,C] and [A,C] suggest A, B and C with **(2 times)**, never "0 times".
+- [ ] Merged suggestions (0.14.0): with a tag named after a payee (e.g. "Zed") that is almost
+  always saved with another tag (e.g. "CC Payment" on more than half of its last 20 expenses), and
+  earlier scans of that payee saved with "CC Payment" alone, scan a payment to that payee ("Payment
+  · ZED"): the row shows BOTH "Zed" and "CC Payment" as dashed chips, each with its own ✕, and one
+  line **Suggested · your tag name · usually with CC Payment**, in all three **Suggested tags from
+  a payee** modes. Tap a chip: both turn solid. Typing "Zed" in Add expense puts both first in
+  "Tags · most used" as **Suggested**. A payee with no tag of its own name suggests what it did
+  before; a tag named for the payee with no usual companion comes alone (**Suggested · your tag
+  name**); a fee to that payee still suggests ONE tag.
 - [ ] A receipt item whose last purchase had two tags (e.g. "CHKN ADOBO" saved with Food and
   Lunch) shows each chip with its own ✕ too, with **Suggested · same item as <date>** (in **Most
   used tag only**) or **you used these for CHKN ADOBO (N times)** (the set modes).
