@@ -370,10 +370,11 @@ today.
 in `app_state` (§14.7).
 
 **Device-only keys** (decided 2026-12-25, A5; the sync schedule added in v0.8.2, the scan reader in
-0.9.0, the Add button style in 0.10.0) are the constant
-`DEVICE_ONLY_KEYS`: `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`,
-`akon-money:dynamic-color:v1`, `akon-money:sync-schedule:v1`, `akon-money:scan-reader:v1` and
-`akon-money:add-button-style:v1`. Every other key syncs, the theme included. A device-only key:
+0.9.0, the Add button style in 0.10.0, the scan progress detail and review layout in 0.14.0) are
+the constant `DEVICE_ONLY_KEYS`: `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`,
+`akon-money:dynamic-color:v1`, `akon-money:sync-schedule:v1`, `akon-money:scan-reader:v1`,
+`akon-money:add-button-style:v1`, `akon-money:scan-progress-detail:v1` and
+`akon-money:scan-review-layout:v1`. Every other key syncs, the theme included. A device-only key:
 
 - is never captured in the outbox and never written into a snapshot;
 - keeps its local value through sign-in (§14.3) and key rotation;
@@ -1433,7 +1434,7 @@ code is refused as `SyncInviteInvalid` before any request.
 | `SYNC_PROPTEST_CASES` / `FUZZ_CI_SECONDS` | 48 cases per CI run (more locally with `AKON_SYNC_PROPTEST_CASES`) / not set yet: the fuzz targets (§19.1 G) are deferred | tests |
 | `INVITE_CODE_CHARS` | 20 Crockford base32 characters (100 random bits), 4 groups of 5 | both |
 | `INVITE_TTL_DAYS` | 7 by default; the admin tool takes 1 to 30 (`INVITE_TTL_MIN_DAYS`, `INVITE_TTL_MAX_DAYS`) | server |
-| `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1`, `akon-money:sync-schedule:v1`, `akon-money:scan-reader:v1`, `akon-money:add-button-style:v1` | client |
+| `DEVICE_ONLY_KEYS` | `akon-money:home-last-page:v1`, `akon-money:history-last-page:v1`, `akon-money:dynamic-color:v1`, `akon-money:sync-schedule:v1`, `akon-money:scan-reader:v1`, `akon-money:add-button-style:v1`, `akon-money:scan-progress-detail:v1`, `akon-money:scan-review-layout:v1` | client |
 
 Quotas and rate limits are enforced exactly in single-writer Durable Objects, not by the
 platform's approximate per-location rate limiter: quotas, `MAX_OPS_PER_DAY`, `REAUTH_RATE` and the

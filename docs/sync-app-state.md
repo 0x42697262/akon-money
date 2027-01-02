@@ -28,9 +28,11 @@ These never sync; each device keeps its own value (`DEVICE_ONLY_KEYS`,
 | `akon-money:usually-next-dismissals:v1` | "Usually next" (0.13.0, ADR 0035): the dismissed predictions, one record per predicted member, a compact JSON list, the latest first: `[{"member":"<16 hex>","date":"YYYY-MM-DD","streak":1}]` (the member's last dismissal day, when it is hidden, and its dismissals in a row up to 3, when it stops); at most 32 records and 8 KiB; anything else reads as no dismissals | Rust | | yes |
 | `akon-money:scan-reader:v1` | Scanning: the text reader | speed and memory differ by phone |
 | `akon-money:add-button-style:v1` | what the Add button opens (Settings → General → Add button opens), 0.10.0 | a per-phone habit, like the screen size it is used on |
+| `akon-money:scan-progress-detail:v1` | Scanning: how much the Reading screen shows (Settings → Scanning → Progress detail), 0.14.0 | a per-phone choice, like the text reader; the Technical numbers describe this phone |
+| `akon-money:scan-review-layout:v1` | Scanning: how a review of several photos is laid out (Settings → Scanning → Review of several photos), 0.14.0 | a per-phone habit that depends on the screen size |
 
-The sync schedule is new in v0.8.2 and the Add button style in 0.10.0, so no device ever captured
-either before it became device-only. An
+The sync schedule is new in v0.8.2, the Add button style in 0.10.0 and the two scan display keys
+in 0.14.0, so no device ever captured any of them before it became device-only. An
 older app does not know the key: it never writes it, and if a newer backup restored on it sends the
 key anyway, newer devices record that op as seen and do not apply it (`docs/sync-protocol.md` §7.6).
 
@@ -96,6 +98,8 @@ every device (decided 2026-12-25), so these values sync as their exact strings l
 | `akon-money:scan-reader:v1` | Scanning: the text reader (`auto`, `small` or `tiny`), a per-phone choice (speed and memory differ by phone) | Kotlin | | **no: device-only** |
 | `akon-money:sync-schedule:v1` | sync schedule (`{"sync_on_open":…,"background_check":…,"upload_after_edit":…,"mobile_data":…,"only_while_charging":…}`) | Kotlin | | **no: device-only** |
 | `akon-money:add-button-style:v1` | what the Add button opens: `sheet` (the default) or `speed-dial`; any other value reads as `sheet` | Kotlin | | **no: device-only** |
+| `akon-money:scan-progress-detail:v1` | Scanning: the Reading screen's detail, `minimal`, `standard`, `detailed` (the default) or `technical`; any other value reads as `detailed` (ADR 0037) | Kotlin | | **no: device-only** |
+| `akon-money:scan-review-layout:v1` | Scanning: the review of several photos, `sections` (the default) or `tabs`; any other value reads as `sections` (ADR 0037) | Kotlin | | **no: device-only** |
 
 **Left by the old Tauri app, no longer read** (they can still sit in an upgraded phone's
 `app_state` and in its backups): `akon-money:metrics:impulse-threshold:v1` and
