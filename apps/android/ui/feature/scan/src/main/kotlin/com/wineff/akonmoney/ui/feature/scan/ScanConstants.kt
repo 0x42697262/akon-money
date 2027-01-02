@@ -6,6 +6,7 @@ object ScanConstants {
     const val REVIEW_KEY = "scan_review"
     const val SELECTION_KEY = "scan_selection"
     const val CAPTURE_KEY = "scan_capture"
+    const val CAPTURE_QUEUE_KEY = "scan_capture_queue"
     const val NOTE_SEPARATOR = " · "
     const val DEFAULT_EXPONENT = 2
     const val PREVIEW_SIDE = 1600

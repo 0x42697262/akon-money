@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,12 +68,18 @@ class CropActions(
     val onRetake: () -> Unit = {},
     val onUse: () -> Unit = {},
     val onClose: () -> Unit = {},
+    val onTakeAnother: () -> Unit = {},
 )
 
+@Immutable
+data class CropPlace(val position: Int = 1, val total: Int = 1, val canTakeAnother: Boolean = false) {
+    val hasNext: Boolean get() = position < total
+}
+
 @Composable
-fun CropContent(crop: CaptureStep.Crop, source: ScanSource, actions: CropActions) {
+fun CropContent(crop: CaptureStep.Crop, source: ScanSource, actions: CropActions, place: CropPlace = CropPlace()) {
     Column(modifier = Modifier.fillMaxSize().background(CropBackground).statusBarsPadding().navigationBarsPadding()) {
-        CropTopBar(actions)
+        CropTopBar(actions, place)
         CropArea(crop, actions.onMove, Modifier.weight(1f).fillMaxWidth().padding(MaterialTheme.padding.large))
         Text(
             text = stringResource(R.string.crop_hint),
@@ -81,22 +88,37 @@ fun CropContent(crop: CaptureStep.Crop, source: ScanSource, actions: CropActions
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium),
         )
-        CropButtons(source, crop.usable, actions)
+        CropButtons(source, crop.usable, actions, place)
     }
 }
 
 @Composable
-private fun CropTopBar(actions: CropActions) {
+private fun CropTopBar(actions: CropActions, place: CropPlace) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         IconButton(onClick = actions.onClose) {
             Icon(AkonIcons.ArrowBack, contentDescription = stringResource(R.string.scan_back), tint = Color.White)
         }
-        Text(
-            text = stringResource(R.string.crop_title),
-            color = Color.White,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.crop_title),
+                color = Color.White,
+                style = MaterialTheme.typography.titleLarge,
+            )
+            val where =
+                when {
+                    place.total > 1 -> stringResource(R.string.crop_position, place.position, place.total)
+                    place.position > 1 -> stringResource(R.string.crop_photo_number, place.position)
+                    else -> null
+                }
+            where?.let {
+                Text(
+                    text = it,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.testTag(TestTags.SCAN_CROP_POSITION),
+                )
+            }
+        }
         IconButton(onClick = actions.onRotate, modifier = Modifier.testTag(TestTags.SCAN_CROP_ROTATE)) {
             Icon(ScanIcons.RotateRight, contentDescription = stringResource(R.string.crop_rotate), tint = Color.White)
         }
@@ -152,7 +174,22 @@ private fun Outline(points: List<Offset>) {
 }
 
 @Composable
-private fun CropButtons(source: ScanSource, usable: Boolean, actions: CropActions) {
+private fun CropButtons(source: ScanSource, usable: Boolean, actions: CropActions, place: CropPlace) {
+    if (place.canTakeAnother) {
+        OutlinedButton(
+            onClick = actions.onTakeAnother,
+            enabled = usable,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MaterialTheme.padding.medium)
+                .padding(top = MaterialTheme.padding.medium)
+                .testTag(TestTags.SCAN_CROP_TAKE_ANOTHER),
+        ) {
+            Icon(AkonIcons.Add, contentDescription = null, tint = Color.White)
+            Text(text = stringResource(R.string.crop_take_another), color = Color.White)
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
@@ -176,7 +213,16 @@ private fun CropButtons(source: ScanSource, usable: Boolean, actions: CropAction
             enabled = usable,
             modifier = Modifier.weight(1f).testTag(TestTags.SCAN_CROP_USE),
         ) {
-            Text(text = stringResource(R.string.crop_use))
+            Text(
+                text =
+                stringResource(
+                    when {
+                        place.hasNext -> R.string.crop_next
+                        place.canTakeAnother || place.position > 1 -> R.string.crop_done
+                        else -> R.string.crop_use
+                    },
+                ),
+            )
         }
     }
 }

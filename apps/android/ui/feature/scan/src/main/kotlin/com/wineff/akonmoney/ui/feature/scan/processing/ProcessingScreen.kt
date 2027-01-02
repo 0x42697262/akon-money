@@ -17,12 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -62,8 +63,6 @@ import com.wineff.akonmoney.ui.feature.scan.R
 import kotlinx.coroutines.launch
 
 private val GlyphSize = 72.dp
-private val StepIconSize = 20.dp
-private val StepStroke = 2.dp
 
 @Stable
 class ProcessingActions(
@@ -71,6 +70,8 @@ class ProcessingActions(
     val onBackground: () -> Unit = {},
     val onRetry: (ScanFailure) -> Unit = {},
     val onManual: () -> Unit = {},
+    val onRemove: (Long) -> Unit = {},
+    val onReview: () -> Unit = {},
 )
 
 @Composable
@@ -78,28 +79,11 @@ fun ScanProcessingScreen() {
     val viewModel = routeViewModel<ProcessingViewModel>(Route.ScanProcessing)
     val state by viewModel.state.collectAsStateWithLifecycle()
     val navigator = LocalRouteNavigator.current
-    val appSnackbar = LocalSnackbarHostState.current
-    val resources = LocalResources.current
+    val snackbarHostState = remember { SnackbarHostState() }
     val notifications =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.keepUsingTheApp() }
     VisibleWhileStarted(viewModel)
-    LaunchedEffect(viewModel) {
-        viewModel.events.collect { event ->
-            when (event) {
-                ProcessingEvent.OpenReview -> navigator.replace(Route.ScanReview)
-
-                ProcessingEvent.Canceled -> {
-                    navigator.back()
-                    launch { appSnackbar.showSnackbar(resources.getString(R.string.processing_canceled)) }
-                }
-
-                ProcessingEvent.Background -> {
-                    navigator.navigate(Route.Home)
-                    launch { appSnackbar.showSnackbar(resources.getString(R.string.processing_in_background)) }
-                }
-            }
-        }
-    }
+    ProcessingEvents(viewModel, snackbarHostState)
     BackHandler(onBack = viewModel::cancel)
     val actions =
         remember(viewModel, navigator) {
@@ -129,9 +113,46 @@ fun ScanProcessingScreen() {
                     navigator.back()
                     navigator.navigate(Route.AddExpense(ExpenseSeed()))
                 },
+                onRemove = viewModel::remove,
+                onReview = viewModel::openReview,
             )
         }
-    ProcessingContent(state, actions)
+    ProcessingContent(state, actions, snackbarHostState = snackbarHostState)
+}
+
+@Composable
+private fun ProcessingEvents(viewModel: ProcessingViewModel, snackbarHostState: SnackbarHostState) {
+    val navigator = LocalRouteNavigator.current
+    val appSnackbar = LocalSnackbarHostState.current
+    val resources = LocalResources.current
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                ProcessingEvent.OpenReview -> navigator.replace(Route.ScanReview)
+
+                ProcessingEvent.Canceled -> {
+                    navigator.back()
+                    launch { appSnackbar.showSnackbar(resources.getString(R.string.processing_canceled)) }
+                }
+
+                ProcessingEvent.Background -> {
+                    navigator.navigate(Route.Home)
+                    launch { appSnackbar.showSnackbar(resources.getString(R.string.processing_in_background)) }
+                }
+
+                is ProcessingEvent.Removed -> launch {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result =
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.processing_photo_removed, event.number),
+                            actionLabel = resources.getString(R.string.processing_undo),
+                            duration = SnackbarDuration.Short,
+                        )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.undoRemove(event.id)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -154,9 +175,15 @@ private fun VisibleWhileStarted(viewModel: ProcessingViewModel) {
 }
 
 @Composable
-fun ProcessingContent(state: ProcessingState, actions: ProcessingActions, modifier: Modifier = Modifier) {
+fun ProcessingContent(
+    state: ProcessingState,
+    actions: ProcessingActions,
+    modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+) {
     Scaffold(
         modifier = modifier,
+        snackbarHostState = snackbarHostState,
         topBar = {
             TopAppBar(
                 title = {},
@@ -169,96 +196,21 @@ fun ProcessingContent(state: ProcessingState, actions: ProcessingActions, modifi
         },
     ) { padding ->
         Box(modifier = Modifier.fillMaxSize().padding(padding).testTag(TestTags.SCAN_PROCESSING)) {
-            AnimatedContent(targetState = state.failure, label = FAILURE_LABEL) { failure ->
-                if (failure == null) Reading(state, actions) else Failure(failure, state.fromCamera, actions)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Reading(state: ProcessingState, actions: ProcessingActions) {
-    Column(
-        modifier =
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.large),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
-    ) {
-        Icon(
-            if (state.step == ProcessingStep.Reading) ScanIcons.PhotoCamera else AkonIcons.ReceiptLong,
-            contentDescription = null,
-            modifier = Modifier.size(GlyphSize),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(text = stringResource(R.string.processing_headline), style = MaterialTheme.typography.headlineSmall)
-        Column(
-            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-        ) {
-            Step(
-                stringResource(R.string.processing_step_text),
-                active = state.step == ProcessingStep.Reading,
-                done = state.step != ProcessingStep.Reading,
-                fraction = state.fraction,
-            )
-            Step(
-                stringResource(R.string.processing_step_rows),
-                active = state.step == ProcessingStep.Understanding,
-                done = false,
-                fraction = state.fraction,
-            )
-        }
-        LinearProgressIndicator(progress = { state.fraction }, modifier = Modifier.fillMaxWidth())
-        state.secondsLeft?.let {
-            Text(
-                text = stringResource(R.string.processing_seconds_left, it),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        Text(
-            text = stringResource(R.string.processing_info),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-        OutlinedButton(
-            onClick = actions.onBackground,
-            modifier = Modifier.fillMaxWidth().testTag(TestTags.SCAN_PROCESSING_BACKGROUND),
-        ) { Text(text = stringResource(R.string.processing_background), textAlign = TextAlign.Center) }
-    }
-}
-
-@Composable
-private fun Step(label: String, active: Boolean, done: Boolean, fraction: Float) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-    ) {
-        Box(modifier = Modifier.size(StepIconSize), contentAlignment = Alignment.Center) {
             when {
-                done -> Icon(ScanIcons.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                state.lost -> Lost(actions)
 
-                active ->
-                    CircularProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.size(StepIconSize),
-                        strokeWidth = StepStroke,
-                    )
+                else ->
+                    AnimatedContent(targetState = state.failure, label = FAILURE_LABEL) { failure ->
+                        if (failure ==
+                            null
+                        ) {
+                            BatchReading(state, actions)
+                        } else {
+                            Failure(failure, state.fromCamera, actions)
+                        }
+                    }
             }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (active ||
-                done
-            ) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
     }
 }
 
@@ -315,3 +267,33 @@ private fun Failure(failure: ScanFailure, fromCamera: Boolean, actions: Processi
 }
 
 private const val FAILURE_LABEL = "failure"
+
+@Composable
+private fun Lost(actions: ProcessingActions) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.large),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+    ) {
+        Icon(
+            ScanIcons.SearchOff,
+            contentDescription = null,
+            modifier = Modifier.size(GlyphSize),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = stringResource(R.string.processing_lost_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.processing_lost_text),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = actions.onCancel, modifier = Modifier.fillMaxWidth()) {
+            Text(text = stringResource(R.string.processing_lost_close))
+        }
+    }
+}

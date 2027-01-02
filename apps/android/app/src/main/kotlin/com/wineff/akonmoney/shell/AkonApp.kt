@@ -35,7 +35,6 @@ import com.wineff.akonmoney.data.scan.ScanNotifier
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.repository.DebugLogRepository
 import com.wineff.akonmoney.domain.repository.ExpenseRepository
-import com.wineff.akonmoney.domain.scan.ScanProgress
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
 import com.wineff.akonmoney.ui.core.components.chart.LocalChartSelectMode
@@ -68,6 +67,8 @@ import com.wineff.akonmoney.ui.feature.editor.add.AddExpenseSheet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.wineff.akonmoney.ui.core.R as CoreR
@@ -371,9 +372,8 @@ private fun ScanReadyEffect(
 ) {
     val resources = LocalResources.current
     LaunchedEffect(container) {
-        container.scanSession.progress.collect { progress ->
-            if (progress is ScanProgress.Ready && !container.scanSession.watched) {
-                val rows = progress.result.parse.rows.size
+        container.scanSession.batch.map { it.finished to it.rows }.distinctUntilChanged().collect { (finished, rows) ->
+            if (finished && rows > 0 && !container.scanSession.watched) {
                 val result =
                     snackbarHostState.showSnackbar(
                         message = resources.getQuantityString(CoreR.plurals.scan_ready, rows, rows),
@@ -390,7 +390,8 @@ private fun ScanReadyEffect(
             if (request == ScanNotifier.REVIEW) {
                 openRequests.value = null
                 snackbarHostState.currentSnackbarData?.dismiss()
-                if (container.scanSession.progress.value is ScanProgress.Ready) navigator.navigate(Route.ScanReview)
+                val batch = container.scanSession.batch.value
+                if (batch.finished && batch.rows > 0) navigator.navigate(Route.ScanReview)
             } else if (request != null) {
                 openRequests.value = null
             }

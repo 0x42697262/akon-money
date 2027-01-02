@@ -112,10 +112,11 @@ fun ReviewRowItem(
     highlighted: Boolean,
     actions: ReviewRowActions,
     menu: List<CurrencyChoice>? = null,
+    container: Color = MaterialTheme.colorScheme.background,
 ) {
     val skipped = row.duplicate?.choice == DuplicateChoice.Skipped
     val background by animateColorAsState(
-        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background,
+        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else container,
         label = HIGHLIGHT_LABEL,
     )
     val label = rowLabel(row)

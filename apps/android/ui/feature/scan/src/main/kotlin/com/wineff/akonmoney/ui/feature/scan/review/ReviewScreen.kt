@@ -24,8 +24,10 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
@@ -62,20 +64,31 @@ fun ScanReviewScreen() {
     val listState = rememberLazyListState()
     val results = LocalDraftResults.current
     val navigator = LocalRouteNavigator.current
-    ReviewEvents(viewModel, snackbarHostState, listState)
-    LaunchedEffect(state.requestKey) {
-        if (state.requestKey.isEmpty()) return@LaunchedEffect
-        results.pending(state.requestKey).collect { pending ->
-            pending.forEach { result ->
-                results.consume(result)
-                viewModel.onDraftResult(result)
+    var scrollRequest by remember { mutableStateOf<Int?>(null) }
+    ReviewEvents(viewModel, snackbarHostState, listState) { index -> scrollRequest = index }
+    LaunchedEffect(state.requestKeys) {
+        state.requestKeys.forEach { key ->
+            launch {
+                results.pending(key).collect { pending ->
+                    pending.forEach { result ->
+                        results.consume(result)
+                        viewModel.onDraftResult(result)
+                    }
+                }
             }
         }
     }
     LaunchedEffect(state.load) { if (state.load == ReviewLoad.Gone) navigator.back() }
     BackHandler { if (state.selecting) viewModel.endSelection() else viewModel.requestDiscard() }
     val actions = remember(viewModel) { reviewActions(viewModel) }
-    ReviewContent(state = state, actions = actions, snackbarHostState = snackbarHostState, listState = listState)
+    ReviewContent(
+        state = state,
+        actions = actions,
+        snackbarHostState = snackbarHostState,
+        listState = listState,
+        scrollRequest = scrollRequest,
+        onScrolled = { scrollRequest = null },
+    )
     ReviewDialogs(state, viewModel)
 }
 
@@ -119,10 +132,28 @@ private fun reviewActions(viewModel: ReviewViewModel) = ReviewActions(
     onAddLine = viewModel::addLine,
     onShowUntagged = viewModel::showUntagged,
     onSave = viewModel::save,
+    photo =
+    PhotoActions(
+        onToggle = viewModel::togglePhoto,
+        onRemove = viewModel::removePhoto,
+        onRetry = viewModel::retryPhoto,
+        onRetake = viewModel::retakePhoto,
+        onSetDate = viewModel::openSetDate,
+        onOpenNote = viewModel::openSharedNote,
+        onNote = { key, text -> viewModel.setSharedNote(text, key) },
+        onRemoveNote = viewModel::removeSharedNote,
+        onAddRow = viewModel::addRow,
+        onAddLine = { index, key -> viewModel.addLine(index, key) },
+    ),
 )
 
 @Composable
-private fun ReviewEvents(viewModel: ReviewViewModel, snackbarHostState: SnackbarHostState, listState: LazyListState) {
+private fun ReviewEvents(
+    viewModel: ReviewViewModel,
+    snackbarHostState: SnackbarHostState,
+    listState: LazyListState,
+    onScrollRequest: (Int) -> Unit,
+) {
     val navigator = LocalRouteNavigator.current
     val undo = LocalSavedExpensesUndo.current
     val appSnackbar = LocalSnackbarHostState.current
@@ -154,7 +185,12 @@ private fun ReviewEvents(viewModel: ReviewViewModel, snackbarHostState: Snackbar
 
                 is ReviewEvent.Navigate -> navigator.navigate(event.route)
 
-                is ReviewEvent.ScrollTo -> scope.launch { listState.animateScrollToItem(event.index + LEADING_ITEMS) }
+                is ReviewEvent.ScrollTo ->
+                    if (viewModel.state.value.several) {
+                        onScrollRequest(event.index)
+                    } else {
+                        scope.launch { listState.animateScrollToItem(event.index + LEADING_ITEMS) }
+                    }
 
                 ReviewEvent.Close -> {
                     appSnackbar.currentSnackbarData?.dismiss()
@@ -165,7 +201,8 @@ private fun ReviewEvents(viewModel: ReviewViewModel, snackbarHostState: Snackbar
     }
 }
 
-private val UNDOABLE = setOf(ReviewMessage.RowDeleted, ReviewMessage.DatesSet, ReviewMessage.DuplicatesSkipped)
+private val UNDOABLE =
+    setOf(ReviewMessage.RowDeleted, ReviewMessage.DatesSet, ReviewMessage.DuplicatesSkipped, ReviewMessage.PhotoRemoved)
 
 private fun messageText(resources: Resources, event: ReviewEvent.Message, locale: java.util.Locale): String =
     when (event.kind) {
@@ -190,6 +227,10 @@ private fun messageText(resources: Resources, event: ReviewEvent.Message, locale
 
         ReviewMessage.CurrencySet ->
             resources.getQuantityString(R.plurals.review_currency_set, event.count, event.count)
+
+        ReviewMessage.PhotoRemoved -> resources.getString(R.string.review_photo_removed, event.count)
+
+        ReviewMessage.PhotoGone -> resources.getString(R.string.review_photo_gone, event.count)
     }
 
 @Composable

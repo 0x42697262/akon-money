@@ -1,7 +1,9 @@
 package com.wineff.akonmoney.ui.feature.scan.review
 
+import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.RateOrigin
+import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanCurrencySource
 import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
@@ -9,6 +11,9 @@ import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.TagReason
 import com.wineff.akonmoney.domain.model.bestGroup
+import com.wineff.akonmoney.domain.scan.ScanFailure
+import com.wineff.akonmoney.domain.scan.ScanPhoto
+import com.wineff.akonmoney.domain.scan.ScanPhotoState
 import com.wineff.akonmoney.domain.scan.ScanResult
 import java.io.Serializable
 import java.time.LocalDate
@@ -96,6 +101,8 @@ data class SavedReview(
     val nextId: Long,
     val confirmation: Boolean = false,
     val mainCode: String? = null,
+    val confirmationKind: ScanConfirmation? = null,
+    val payee: String? = null,
 ) : Serializable {
     val mainCurrency: String get() = mainCode ?: currencyCode
 
@@ -109,7 +116,7 @@ data class SavedReview(
         private const val serialVersionUID: Long = 1L
         private const val REQUEST_PREFIX = "scan-"
 
-        fun of(result: ScanResult): SavedReview {
+        fun of(result: ScanResult, idBase: Long = 0L, requestKey: String = REQUEST_PREFIX + result.id): SavedReview {
             val parse = result.parse
             val rows =
                 parse.rows.mapIndexed { index, row ->
@@ -119,7 +126,7 @@ data class SavedReview(
                     )
                     val code = row.currencyCode ?: parse.currencyCode
                     SavedRow(
-                        id = index.toLong() + 1,
+                        id = idBase + index.toLong() + 1,
                         kind = row.kind,
                         ownNote = row.note,
                         customNote = null,
@@ -144,7 +151,7 @@ data class SavedReview(
                 }
             val store = parse.storeName?.trim().orEmpty()
             return SavedReview(
-                requestKey = REQUEST_PREFIX + result.id,
+                requestKey = requestKey,
                 currencyCode = parse.currencyCode,
                 date = parse.date,
                 time = parse.time,
@@ -157,10 +164,137 @@ data class SavedReview(
                 sharedNoteOpen = store.isNotEmpty(),
                 rows = ArrayList(rows),
                 lines = ArrayList(parse.lines.map { SavedLine(it.label, it.amountMinor, it.reason) }),
-                nextId = rows.size.toLong() + 1,
+                nextId = idBase + rows.size.toLong() + 1,
                 confirmation = parse.confirmation != null,
                 mainCode = parse.mainCurrencyCode,
+                confirmationKind = parse.confirmation,
+                payee = parse.payee.takeIf { parse.confirmation != null },
             )
         }
+    }
+}
+
+enum class PhotoFailure { Unreadable, NoRows, ReaderFailed, FileFailed }
+
+data class SavedPhoto(
+    val key: String,
+    val number: Int,
+    val fromCamera: Boolean,
+    val sessionId: Long?,
+    val review: SavedReview?,
+    val failure: PhotoFailure?,
+    val reading: Boolean = false,
+    val collapsed: Boolean = false,
+) : Serializable {
+    private companion object {
+        private const val serialVersionUID: Long = 1L
+    }
+}
+
+data class SavedBatchReview(val photos: ArrayList<SavedPhoto>) : Serializable {
+    val ready: List<SavedReview> get() = photos.mapNotNull { it.review }
+
+    val several: Boolean get() = photos.size > 1 || photos.any { it.review == null }
+
+    fun withPhotos(next: List<SavedPhoto>): SavedBatchReview = copy(photos = ArrayList(next))
+
+    fun mapReviews(change: (SavedReview) -> SavedReview): SavedBatchReview =
+        withPhotos(photos.map { photo -> photo.review?.let { photo.copy(review = change(it)) } ?: photo })
+
+    fun mapPhoto(key: String, change: (SavedPhoto) -> SavedPhoto): SavedBatchReview =
+        withPhotos(photos.map { if (it.key == key) change(it) else it })
+
+    fun mapReview(key: String, change: (SavedReview) -> SavedReview): SavedBatchReview =
+        mapPhoto(key) { photo -> photo.review?.let { photo.copy(review = change(it)) } ?: photo }
+
+    fun photoOfRow(id: Long): SavedPhoto? = photos.firstOrNull { photo ->
+        photo.review?.rows?.any { it.id == id } ==
+            true
+    }
+
+    fun photoOfRequest(requestKey: String): SavedPhoto? = photos.firstOrNull { it.review?.requestKey == requestKey }
+
+    companion object {
+        private const val serialVersionUID: Long = 1L
+        private const val KEY_PREFIX = "photo-"
+        private const val FOLLOW_UP_PREFIX = "scan-"
+        private const val FOLLOW_UP_SEPARATOR = "-"
+        const val ROW_ID_STRIDE = 1_000_000L
+
+        fun keyOf(number: Int): String = KEY_PREFIX + number
+
+        fun of(photos: List<ScanPhoto>): SavedBatchReview = SavedBatchReview(
+            ArrayList(
+                photos.mapIndexed { index, photo ->
+                    val number = index + 1
+                    SavedPhoto(keyOf(number), number, photo.fromCamera, photo.id, null, null)
+                        .settledWith(photo.state, ROW_ID_STRIDE * index, null)
+                },
+            ),
+        )
+
+        fun followUpKey(key: String, id: Long): String = FOLLOW_UP_PREFIX + key + FOLLOW_UP_SEPARATOR + id
+    }
+}
+
+fun SavedPhoto.settledWith(state: ScanPhotoState, idBase: Long, requestKey: String?): SavedPhoto = when (state) {
+    is ScanPhotoState.Done -> {
+        val review =
+            if (requestKey ==
+                null
+            ) {
+                SavedReview.of(state.result, idBase)
+            } else {
+                SavedReview.of(state.result, idBase, requestKey)
+            }
+        copy(review = review, failure = null, reading = false)
+    }
+
+    is ScanPhotoState.Failed -> copy(review = null, failure = failureOf(state.failure), reading = false)
+
+    else -> copy(reading = true)
+}
+
+fun failureOf(failure: ScanFailure): PhotoFailure = when (failure) {
+    ScanFailure.Unreadable -> PhotoFailure.Unreadable
+
+    ScanFailure.NoRows -> PhotoFailure.NoRows
+
+    is ScanFailure.Error -> if (failure.code ==
+        ErrorCode.FileFailed
+    ) {
+        PhotoFailure.FileFailed
+    } else {
+        PhotoFailure.ReaderFailed
+    }
+}
+
+fun PhotoFailure.asScanFailure(): ScanFailure = when (this) {
+    PhotoFailure.Unreadable -> ScanFailure.Unreadable
+    PhotoFailure.NoRows -> ScanFailure.NoRows
+    PhotoFailure.ReaderFailed -> ScanFailure.Error(ErrorCode.ScanReaderFailed)
+    PhotoFailure.FileFailed -> ScanFailure.Error(ErrorCode.FileFailed)
+}
+
+fun SavedBatchReview.withLostFollowUps(pending: Set<String>): SavedBatchReview {
+    if (photos.none { it.reading && it.key !in pending }) return this
+    return withPhotos(
+        photos.map { photo ->
+            if (photo.reading && photo.key !in pending) {
+                photo.copy(reading = false, failure = photo.failure ?: PhotoFailure.ReaderFailed, sessionId = null)
+            } else {
+                photo
+            }
+        },
+    )
+}
+
+fun SavedBatchReview.withFollowUp(key: String, photo: ScanPhoto, trim: (SavedReview) -> SavedReview): SavedBatchReview {
+    if (!photo.settled) return mapPhoto(key) { it.copy(reading = true) }
+    val slot = photos.indexOfFirst { it.key == key }
+    val requestKey = SavedBatchReview.followUpKey(key, photo.id)
+    return mapPhoto(key) { saved ->
+        val settled = saved.settledWith(photo.state, SavedBatchReview.ROW_ID_STRIDE * slot, requestKey)
+        settled.copy(review = settled.review?.let(trim), sessionId = photo.id)
     }
 }
