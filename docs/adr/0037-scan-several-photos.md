@@ -78,7 +78,11 @@ export's Share button was a word next to the Save button (decision 64).
   on photo N", with **Skip** / **Keep both** (`Store::find_duplicates_in_batch`). Only an earlier
   row that will be saved (checked and not skipped) is a candidate, and the check runs again when
   that changes, so a flag never points at a copy that is not kept and **Skip all duplicates** always
-  keeps one copy. A match with a saved expense wins.
+  keeps one copy. A match with a saved expense wins. When a row's match goes away (its earlier
+  copy is unchecked, skipped, deleted or removed), its Skip or Keep choice goes back to open, so a
+  row shown checked is always saved; matches that are not known yet (or a failed lookup) never
+  reopen a choice. The banner says "N rows look already added" for saved expenses and "N rows are
+  also on another photo" for copies in the batch.
 - **A failed photo (decision 65)** is a red card with **Retry** (reads the same photo again),
   **Retake** (the camera or the gallery, whichever it came from; the new photo replaces the card) and
   **Skip**.
