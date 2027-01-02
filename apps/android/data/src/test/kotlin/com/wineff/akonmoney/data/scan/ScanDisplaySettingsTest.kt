@@ -58,7 +58,8 @@ class ScanDisplaySettingsTest {
     @Test
     fun `a corrupt value reads as the default and is reported as malformed`() {
         listOf("verbose", "", "DETAILED", "{\"level\":\"minimal\"}").forEach { corrupt ->
-            val raw = mapOf(PreferenceKeys.SCAN_PROGRESS_DETAIL to corrupt, PreferenceKeys.SCAN_REVIEW_LAYOUT to corrupt)
+            val raw =
+                mapOf(PreferenceKeys.SCAN_PROGRESS_DETAIL to corrupt, PreferenceKeys.SCAN_REVIEW_LAYOUT to corrupt)
             val decoded = ScanSettingsCodec.decode(raw)
             assertEquals(ScanDetail.Detailed, decoded.detail, corrupt)
             assertEquals(ScanReviewLayout.Sections, decoded.layout, corrupt)
@@ -68,7 +69,10 @@ class ScanDisplaySettingsTest {
                 corrupt,
             )
         }
-        val saved = mapOf(PreferenceKeys.SCAN_PROGRESS_DETAIL to "technical", PreferenceKeys.SCAN_REVIEW_LAYOUT to "tabs")
+        val saved = mapOf(
+            PreferenceKeys.SCAN_PROGRESS_DETAIL to "technical",
+            PreferenceKeys.SCAN_REVIEW_LAYOUT to "tabs",
+        )
         assertEquals(emptySet(), PreferenceCodec.malformedKeys(saved))
     }
 }

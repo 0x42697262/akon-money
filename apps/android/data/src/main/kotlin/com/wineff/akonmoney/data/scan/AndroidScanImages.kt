@@ -85,7 +85,12 @@ internal class AndroidScanImages(
         val prepared = now()
         val page = reading { this.reader.read(working, variantOf(reader), onProgress) }
         val stats =
-            page.stats?.copy(sourceWidth = bounds.outWidth, sourceHeight = bounds.outHeight, prepMillis = prepared - started)
+            page.stats?.copy(
+                sourceWidth = bounds.outWidth,
+                sourceHeight = bounds.outHeight,
+                prepMillis =
+                prepared - started,
+            )
         page.copy(stats = stats)
     }
 
