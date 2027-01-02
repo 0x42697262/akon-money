@@ -689,19 +689,17 @@ pub(crate) fn usual_set(entries: &[(usize, &[i64])], mode: PayeeTagMode) -> Vec<
 }
 
 /// At most `limit` of a query's tags, but never part of a leading payee set (decision 50) or
-/// merged group (decision 67).
+/// merged group (decision 67): the tags with the first tag's reason.
 pub fn limited(found: Vec<SuggestedTag>, limit: usize) -> Vec<SuggestedTag> {
-    let set = found
-        .iter()
-        .take_while(|found| {
-            matches!(
-                found.reason,
-                SuggestReason::LearnedPayee { set: true, .. }
-                    | SuggestReason::LearnedPayeeFee { set: true, .. }
-                    | SuggestReason::Merged { .. }
-            )
-        })
-        .count();
+    let leading = found.first().map(|first| &first.reason).filter(|reason| {
+        matches!(
+            reason,
+            SuggestReason::LearnedPayee { set: true, .. }
+                | SuggestReason::LearnedPayeeFee { set: true, .. }
+                | SuggestReason::Merged { .. }
+        )
+    });
+    let set = leading.map_or(0, |leading| found.iter().take_while(|found| &found.reason == leading).count());
     let keep = if limit == 0 { 0 } else { limit.max(set) };
     found.into_iter().take(keep).collect()
 }

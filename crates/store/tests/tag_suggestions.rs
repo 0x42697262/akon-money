@@ -1216,3 +1216,24 @@ fn a_named_tag_needs_three_carrying_expenses_for_companions() {
         assert_eq!(ids(&with_mode(&conn, pay_zed(), mode)), [ZED_TAG, CC_PAYMENT], "{mode:?}");
     }
 }
+
+#[test]
+fn a_limit_stops_at_the_merged_group_when_the_cap_cuts_the_learned_set() {
+    let mut conn = fresh();
+    add_tag(&conn, ZED_TAG, "Zed");
+    for day in 1..=2 {
+        add(&mut conn, "Payment · ZED", &format!("2026-12-0{day}"), &[ELECTRICITY, SHOPPING, GROCERIES, DINING]);
+    }
+    let found = with_mode(&conn, pay_zed(), USUAL);
+    let reason =
+        merged(vec![ReasonPart::TagName, ReasonPart::LearnedPayee { payee: "ZED".into(), count: 2, set: true }]);
+    assert_eq!(
+        group(&found),
+        [(ZED_TAG, reason.clone()), (ELECTRICITY, reason.clone()), (SHOPPING, reason.clone()), (GROCERIES, reason)]
+    );
+    assert_eq!(ids(&found).get(4), Some(&DINING), "{found:?}");
+    for limit in [1, 3, 4] {
+        assert_eq!(ids(&tag_suggestions::limited(found.clone(), limit)), [ZED_TAG, ELECTRICITY, SHOPPING, GROCERIES]);
+    }
+    assert_eq!(tag_suggestions::limited(found, 5).len(), 5);
+}
