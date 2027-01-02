@@ -1106,6 +1106,14 @@ fn a_merged_group_holds_at_most_four_tags() {
     let mut conn = fresh();
     add_tag(&conn, ZED_TAG, "Zed");
     add(&mut conn, "", "2026-12-01", &[ZED_TAG, ELECTRICITY, SHOPPING, GROCERIES, DINING, SNACKS]);
+    assert_eq!(
+        group(&with_mode(&conn, pay_zed(), USUAL)),
+        [(ZED_TAG, SuggestReason::TagName)],
+        "one expense makes no companions"
+    );
+    for day in 2..=3 {
+        add(&mut conn, "", &format!("2026-12-0{day}"), &[ZED_TAG, ELECTRICITY, SHOPPING, GROCERIES, DINING, SNACKS]);
+    }
     let found = with_mode(&conn, pay_zed(), USUAL);
     let reason = merged(vec![ReasonPart::TagName, usually_with(&["Electricity", "Shopping", "Groceries"])]);
     assert_eq!(
@@ -1189,5 +1197,22 @@ fn only_the_editor_lets_a_whole_note_part_stand_in_for_the_payee() {
             split.iter().all(|found| !matches!(found.reason, SuggestReason::Merged { .. })),
             "{mode:?}: a tag name split over two parts is no whole part: {split:?}"
         );
+    }
+}
+
+#[test]
+fn a_named_tag_needs_three_carrying_expenses_for_companions() {
+    let mut conn = fresh();
+    add_tag(&conn, ZED_TAG, "Zed");
+    add_tag(&conn, CC_PAYMENT, "CC Payment");
+    for day in 1..=2 {
+        add(&mut conn, "", &format!("2026-12-0{day}"), &[ZED_TAG, CC_PAYMENT]);
+        for mode in ALL_MODES {
+            assert_eq!(group(&with_mode(&conn, pay_zed(), mode)), [(ZED_TAG, SuggestReason::TagName)], "{day}");
+        }
+    }
+    add(&mut conn, "", "2026-12-03", &[ZED_TAG, CC_PAYMENT]);
+    for mode in ALL_MODES {
+        assert_eq!(ids(&with_mode(&conn, pay_zed(), mode)), [ZED_TAG, CC_PAYMENT], "{mode:?}");
     }
 }

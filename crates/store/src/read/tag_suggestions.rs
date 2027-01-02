@@ -33,7 +33,7 @@
 //! **Merge (decision 67):** for an item, a tag named by the scan's **payee**, or in the editor by a
 //! **whole note part** (the payee's stand-in: "zed", "Steam · Zed"), does not wait its turn: it
 //! goes first, with its **companions** (the tags on more than half of the last [`USUAL_WINDOW`]
-//! expenses carrying it, any note or none) and
+//! expenses carrying it, any note or none, once at least [`COMPANION_MIN_CARRIERS`] carry it) and
 //! the payee's learned set (rule 1), at most [`MERGED_MAX`], each tag of the group with one
 //! [`SuggestReason::Merged`] reason. A named tag with no companion and no learned tag to add keeps
 //! rule 3 as it was. A receipt's item rows (no payee) and a word inside a longer part ("nova
@@ -451,7 +451,8 @@ impl TagIndex {
     }
 
     /// The tags on more than half of the last [`USUAL_WINDOW`] expenses carrying `tag_id`, the
-    /// expense being edited left out: most used first, then the latest, then the id.
+    /// expense being edited left out: most used first, then the latest, then the id; none while
+    /// fewer than [`COMPANION_MIN_CARRIERS`] expenses carry it.
     fn companions(&self, tag_id: i64, exclude: Option<i64>) -> Vec<i64> {
         let Some(carrying) = self.carrying.get(&tag_id) else { return Vec::new() };
         let window: Vec<(usize, &[i64])> = carrying
@@ -462,6 +463,9 @@ impl TagIndex {
             .map(|(position, (_, tags))| (position, tags.as_slice()))
             .collect();
         let total = window.len();
+        if total < COMPANION_MIN_CARRIERS {
+            return Vec::new();
+        }
         ranked_counts(window.into_iter())
             .into_iter()
             .filter(|(tag, count, _)| {
@@ -594,6 +598,9 @@ pub const USUAL_MAX: usize = 4;
 const USUAL_SHARE: usize = 2;
 /// A merged group holds at most this many tags (decision 67).
 pub const MERGED_MAX: usize = 4;
+/// A tag has companions only once at least this many expenses carry it: one or two expenses
+/// say nothing about what usually goes with it.
+pub const COMPANION_MIN_CARRIERS: usize = 3;
 
 fn learned_reason(charge: bool, payee: &str, count: u32, set: bool) -> SuggestReason {
     let payee = payee.to_string();
