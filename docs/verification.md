@@ -194,8 +194,11 @@ and only a release or preview build is shrunk by R8, which crashed every read in
   line **Suggested · your tag name · usually with CC Payment**, in all three **Suggested tags from
   a payee** modes. Tap a chip: both turn solid. Typing "Zed" in Add expense puts both first in
   "Tags · most used" as **Suggested**. A payee with no tag of its own name suggests what it did
-  before; a tag named for the payee with no usual companion comes alone (**Suggested · your tag
-  name**); a fee to that payee still suggests ONE tag.
+  before; a tag named for the payee with no usual companion, or carried by fewer than 3 expenses,
+  comes alone (**Suggested · your tag name**); a fee to that payee still suggests ONE tag. A
+  receipt item whose name holds a tag's name (e.g. "NOVA SNACKS" with a "Snacks" tag usually
+  saved with "Dining Out") suggests what it did before (its last tags or **you used these for
+  …**), never **usually with**; typing "nova snacks" in Add expense does the same.
 - [ ] A receipt item whose last purchase had two tags (e.g. "CHKN ADOBO" saved with Food and
   Lunch) shows each chip with its own ✕ too, with **Suggested · same item as <date>** (in **Most
   used tag only**) or **you used these for CHKN ADOBO (N times)** (the set modes).
