@@ -12,8 +12,8 @@ import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.tagKind
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -103,7 +103,7 @@ class ScanSession(
         more: Boolean = false,
     ): Long = begin(Source(source, crop, keepOnFailure = true, fromCamera), thumbnail, more)
 
-    fun add(
+    fun addPhoto(
         source: String,
         crop: ScanCrop,
         fromCamera: Boolean = true,
@@ -217,17 +217,16 @@ class ScanSession(
         return id
     }
 
-    private fun enqueue(source: Source, thumbnail: ScanPreview?, target: String?, more: Boolean) =
-        synchronized(lock) {
-            val id = nextId++
-            sources[id] = source
-            if (target == null) fromCamera = source.fromCamera
-            mutate { batch ->
-                val photo = ScanPhoto(id, source.fromCamera, thumbnail, ScanPhotoState.Waiting, target = target)
-                batch.copy(photos = batch.photos + photo, collecting = if (target == null) more else batch.collecting)
-            }
-            id
+    private fun enqueue(source: Source, thumbnail: ScanPreview?, target: String?, more: Boolean) = synchronized(lock) {
+        val id = nextId++
+        sources[id] = source
+        if (target == null) fromCamera = source.fromCamera
+        mutate { batch ->
+            val photo = ScanPhoto(id, source.fromCamera, thumbnail, ScanPhotoState.Waiting, target = target)
+            batch.copy(photos = batch.photos + photo, collecting = if (target == null) more else batch.collecting)
         }
+        id
+    }
 
     private fun kick() {
         synchronized(lock) {
@@ -281,7 +280,16 @@ class ScanSession(
         val current = settings.settings().first()
         val page =
             images.read(source.path, source.crop, current.reader) { fraction ->
-                updateState(id) { if (it is ScanPhotoState.Reading) it.copy(stage = ScanStage.FindingText, fraction = fraction) else it }
+                updateState(id) {
+                    if (it is ScanPhotoState.Reading) {
+                        it.copy(
+                            stage = ScanStage.FindingText,
+                            fraction = fraction,
+                        )
+                    } else {
+                        it
+                    }
+                }
             }
         if (!source.keepOnFailure) withContext(NonCancellable) { forget(id, source) }
         setState(id, ScanPhotoState.Reading(ScanStage.UnderstandingRows, 1f, page.lines.size, page.stats))
@@ -299,7 +307,13 @@ class ScanSession(
                 setState(id, ScanPhotoState.Reading(ScanStage.MatchingTags, 1f, page.lines.size, page.stats))
                 val tagsStart = elapsedNanos()
                 val suggestions =
-                    if (current.suggestTags) scans.suggestTags(queriesOf(parse), parse.storeName) else parse.rows.map { emptyList() }
+                    if (current.suggestTags) {
+                        scans.suggestTags(queriesOf(parse), parse.storeName)
+                    } else {
+                        parse.rows.map {
+                            emptyList()
+                        }
+                    }
                 val tagsMillis = (elapsedNanos() - tagsStart) / NANOS_PER_MILLI
                 ScanPhotoState.Done(ScanResult(id, parse, suggestions), timings.copy(tagsMillis = tagsMillis), 0L)
             }
@@ -308,7 +322,15 @@ class ScanSession(
 
     private fun timingsOf(page: OcrPage, parseMillis: Long?, tagsMillis: Long?): ScanTimings {
         val scores = page.lines.map { it.score }
-        return ScanTimings(page.stats, page.lines.size, scores.takeIf { it.isNotEmpty() }?.average(), parseMillis, tagsMillis)
+        return ScanTimings(
+            page.stats,
+            page.lines.size,
+            scores.takeIf {
+                it.isNotEmpty()
+            }?.average(),
+            parseMillis,
+            tagsMillis,
+        )
     }
 
     private fun codeOf(failure: Throwable): ErrorCode = (failure as? DomainError)?.code ?: ErrorCode.ScanReaderFailed
@@ -348,19 +370,27 @@ class ScanSession(
         val single = shown.singleOrNull()
         return when {
             shown.isEmpty() -> ScanProgress.Idle
+
             single != null && !batch.collecting -> progressOf(single.state)
+
             batch.finished ->
-                shown.firstNotNullOfOrNull { (it.state as? ScanPhotoState.Done)?.result }?.let { ScanProgress.Ready(it) }
+                shown.firstNotNullOfOrNull {
+                    (it.state as? ScanPhotoState.Done)?.result
+                }?.let { ScanProgress.Ready(it) }
                     ?: ScanProgress.Failed(ScanFailure.NoRows)
+
             else -> ScanProgress.Reading(shown.count { it.settled }.toFloat() / shown.size)
         }
     }
 
     private fun progressOf(photo: ScanPhotoState): ScanProgress = when (photo) {
         ScanPhotoState.Waiting -> ScanProgress.Reading(0f)
+
         is ScanPhotoState.Reading ->
             if (photo.stage <= ScanStage.FindingText) ScanProgress.Reading(photo.fraction) else ScanProgress.Matching
+
         is ScanPhotoState.Done -> ScanProgress.Ready(photo.result)
+
         is ScanPhotoState.Failed -> ScanProgress.Failed(photo.failure)
     }
 

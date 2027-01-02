@@ -16,12 +16,8 @@ data class ScanTimings(
 sealed interface ScanPhotoState {
     data object Waiting : ScanPhotoState
 
-    data class Reading(
-        val stage: ScanStage,
-        val fraction: Float,
-        val lines: Int? = null,
-        val ocr: OcrStats? = null,
-    ) : ScanPhotoState
+    data class Reading(val stage: ScanStage, val fraction: Float, val lines: Int? = null, val ocr: OcrStats? = null) :
+        ScanPhotoState
 
     data class Done(val result: ScanResult, val timings: ScanTimings, val millis: Long) : ScanPhotoState
 

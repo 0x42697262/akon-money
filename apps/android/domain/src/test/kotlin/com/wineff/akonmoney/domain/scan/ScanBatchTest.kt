@@ -57,7 +57,12 @@ private class BatchImages : ScanImages {
 
     override suspend fun preview(source: String, maxSide: Int) = ScanPreview(1, 1, IntArray(1))
 
-    override suspend fun read(source: String, crop: ScanCrop, reader: ScanReader, onProgress: (Float) -> Unit): OcrPage {
+    override suspend fun read(
+        source: String,
+        crop: ScanCrop,
+        reader: ScanReader,
+        onProgress: (Float) -> Unit,
+    ): OcrPage {
         reads += source
         reading++
         mostAtOnce = maxOf(mostAtOnce, reading)
@@ -65,7 +70,8 @@ private class BatchImages : ScanImages {
             onProgress(HALF)
             gates[source]?.await()
             failures[source]?.let { throw it }
-            return pages[source] ?: OcrPage(1, 1, listOf(OcrLine("A", 0.9, emptyList()), OcrLine("B", 0.7, emptyList())))
+            return pages[source]
+                ?: OcrPage(1, 1, listOf(OcrLine("A", 0.9, emptyList()), OcrLine("B", 0.7, emptyList())))
         } finally {
             reading--
         }
@@ -175,8 +181,8 @@ class ScanBatchTest {
         images.gates[FIRST] = CompletableDeferred()
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full, fromCamera = true)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
-        session.add(THIRD, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         val reading = session.states()
         assertEquals(ScanPhotoState.Reading(ScanStage.FindingText, HALF), reading[0])
@@ -204,8 +210,8 @@ class ScanBatchTest {
         }
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
-        session.add(THIRD, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         val states = session.states()
         assertIs<ScanPhotoState.Done>(states[0])
@@ -218,7 +224,7 @@ class ScanBatchTest {
     fun `one notification for the whole batch, and failed only when no photo gave rows`() = runTest {
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
         advanceUntilIdle()
         assertEquals(listOf("ready:2"), notifications.events)
         images.failures[THIRD] = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
@@ -230,7 +236,8 @@ class ScanBatchTest {
     @Test
     fun `each photo moves through its steps and keeps its timings, lines and mean confidence`() = runTest {
         images.gates[FIRST] = CompletableDeferred()
-        images.pages[FIRST] = OcrPage(1, 1, listOf(OcrLine("A", 0.9, emptyList()), OcrLine("B", 0.7, emptyList())), STATS)
+        images.pages[FIRST] =
+            OcrPage(1, 1, listOf(OcrLine("A", 0.9, emptyList()), OcrLine("B", 0.7, emptyList())), STATS)
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
         assertEquals(ScanPhotoState.Waiting, session.states().single())
@@ -252,8 +259,8 @@ class ScanBatchTest {
         images.gates[FIRST] = CompletableDeferred()
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
-        session.add(THIRD, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         val ids = session.batch.value.shown.map { it.id }
         assertFalse(session.remove(ids[0]))
@@ -276,7 +283,7 @@ class ScanBatchTest {
     fun `a removed photo put back after the others are done is read too`() = runTest {
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
         val second = session.batch.value.shown[1].id
         assertTrue(session.remove(second))
         advanceUntilIdle()
@@ -292,7 +299,7 @@ class ScanBatchTest {
     fun `removing a finished photo leaves it out of the review`() = runTest {
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(SECOND, ScanCrop.Full, fromCamera = false)
+        session.addPhoto(SECOND, ScanCrop.Full, fromCamera = false)
         advanceUntilIdle()
         val first = session.batch.value.shown[0].id
         assertTrue(session.remove(first))
@@ -306,7 +313,7 @@ class ScanBatchTest {
         images.failures[BLURRY] = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(BLURRY, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(BLURRY, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         val failed = assertNotNull(session.takeBatch())[1]
         assertFalse(BLURRY in images.discarded)
@@ -334,7 +341,7 @@ class ScanBatchTest {
         session.startBatch(FIRST, ScanCrop.Full)
         advanceUntilIdle()
         session.takeBatch()
-        session.add(THIRD, ScanCrop.Full, fromCamera = true, target = TARGET)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true, target = TARGET)
         advanceUntilIdle()
         val followUp = session.batch.value.photos.single { it.target == TARGET }
         assertIs<ScanPhotoState.Done>(followUp.state)
@@ -347,7 +354,7 @@ class ScanBatchTest {
         images.failures[THIRD] = DomainError.Storage("ort", code = ErrorCode.ScanReaderFailed)
         val session = session()
         session.startBatch(BLURRY, ScanCrop.Full)
-        session.add(THIRD, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         val taken = assertNotNull(session.takeBatch())
         session.skip(taken[0].id)
@@ -364,7 +371,7 @@ class ScanBatchTest {
         images.gates[FIRST] = CompletableDeferred()
         val session = session()
         session.startBatch(FIRST, ScanCrop.Full)
-        session.add(THIRD, ScanCrop.Full, fromCamera = true)
+        session.addPhoto(THIRD, ScanCrop.Full, fromCamera = true)
         advanceUntilIdle()
         session.cancel()
         advanceUntilIdle()
