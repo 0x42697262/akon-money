@@ -378,6 +378,15 @@ pub enum DuplicateMatch {
     Possible,
 }
 
+/// A row of a batch of photos that looks like a row of an earlier photo of the same batch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct BatchDuplicate {
+    pub row_index: usize,
+    pub matched: DuplicateMatch,
+    /// The index of the earlier photo's row it looks like.
+    pub earlier_row: usize,
+}
+
 /// An imported row that looks already added, and the expense it looks like.
 #[derive(Debug, Clone, Serialize)]
 pub struct Duplicate {

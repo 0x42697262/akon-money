@@ -6,7 +6,9 @@ import com.wineff.akonmoney.data.preferences.PreferenceKeys
 import com.wineff.akonmoney.data.preferences.appStateValues
 import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
 import com.wineff.akonmoney.domain.scan.ModelSource
+import com.wineff.akonmoney.domain.scan.ScanDetail
 import com.wineff.akonmoney.domain.scan.ScanReader
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -33,11 +35,27 @@ internal class ScanSettingsRepositoryImpl(private val runner: CoreRunner, privat
         runner.write { store.putAppState(PreferenceKeys.SCAN_READER, ScanSettingsCodec.encodeReader(reader)) }
     }
 
+    override suspend fun setDetail(detail: ScanDetail) {
+        runner.write { store.putAppState(PreferenceKeys.SCAN_PROGRESS_DETAIL, ScanSettingsCodec.encodeDetail(detail)) }
+    }
+
+    override suspend fun setLayout(layout: ScanReviewLayout) {
+        runner.write { store.putAppState(PreferenceKeys.SCAN_REVIEW_LAYOUT, ScanSettingsCodec.encodeLayout(layout)) }
+    }
+
     override fun modelCatalog(): List<ModelCatalogEntry> = catalog
 }
 
 object ScanSettingsCodec {
     private val readers = mapOf(ScanReader.Automatic to "auto", ScanReader.Small to "small", ScanReader.Tiny to "tiny")
+    private val details =
+        mapOf(
+            ScanDetail.Minimal to "minimal",
+            ScanDetail.Standard to "standard",
+            ScanDetail.Detailed to "detailed",
+            ScanDetail.Technical to "technical",
+        )
+    private val layouts = mapOf(ScanReviewLayout.Sections to "sections", ScanReviewLayout.Tabs to "tabs")
 
     fun decode(raw: Map<String, String>): ScanSettings {
         val defaults = ScanSettings()
@@ -46,8 +64,20 @@ object ScanSettingsCodec {
             reader =
             raw[PreferenceKeys.SCAN_READER]?.let { value -> readers.entries.firstOrNull { it.value == value }?.key }
                 ?: defaults.reader,
+            detail = details.keyOf(raw[PreferenceKeys.SCAN_PROGRESS_DETAIL]) ?: defaults.detail,
+            layout = layouts.keyOf(raw[PreferenceKeys.SCAN_REVIEW_LAYOUT]) ?: defaults.layout,
         )
     }
+
+    fun encodeDetail(detail: ScanDetail): String = details.getValue(detail)
+
+    fun encodeLayout(layout: ScanReviewLayout): String = layouts.getValue(layout)
+
+    fun isDetail(value: String): Boolean = value in details.values
+
+    fun isLayout(value: String): Boolean = value in layouts.values
+
+    private fun <T> Map<T, String>.keyOf(value: String?): T? = entries.firstOrNull { it.value == value }?.key
 
     fun encodeReader(reader: ScanReader): String = readers.getValue(reader)
 

@@ -4,8 +4,10 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.wineff.akonmoney.domain.model.OcrLine
+import com.wineff.akonmoney.domain.model.OcrModel
 import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.OcrPoint
+import com.wineff.akonmoney.domain.model.OcrStats
 import java.nio.FloatBuffer
 import kotlin.math.roundToInt
 
@@ -13,9 +15,14 @@ internal fun interface OcrModels {
     fun bytes(name: String): ByteArray
 }
 
-internal enum class OcrVariant(val detector: String, val recognizer: String, val dictionary: String) {
-    Small("det-small.onnx", "rec-small.onnx", "dict-small.txt"),
-    Tiny("det-tiny.onnx", "rec-tiny.onnx", "dict-tiny.txt"),
+internal enum class OcrVariant(
+    val detector: String,
+    val recognizer: String,
+    val dictionary: String,
+    val model: OcrModel,
+) {
+    Small("det-small.onnx", "rec-small.onnx", "dict-small.txt", OcrModel.Small),
+    Tiny("det-tiny.onnx", "rec-tiny.onnx", "dict-tiny.txt", OcrModel.Tiny),
 }
 
 internal fun interface PageReader {
@@ -28,6 +35,7 @@ internal class OcrEngine(
     private val models: OcrModels,
     private val threads: Int = DEFAULT_THREADS,
     environment: () -> OrtEnvironment,
+    private val nanos: () -> Long = System::nanoTime,
 ) : PageReader {
     private val environment: OrtEnvironment by lazy(environment)
     private val sessions = mutableMapOf<String, OrtSession>()
@@ -37,7 +45,9 @@ internal class OcrEngine(
     @Synchronized
     override fun read(image: RgbImage, variant: OcrVariant, onProgress: (Float) -> Unit): OcrPage {
         onProgress(0f)
+        val started = nanos()
         val quads = detect(image, variant)
+        val detected = nanos()
         onProgress(DETECTED)
         val crops = quads.map { TextCrops.crop(image, it) }
         val upright = classify(crops)
@@ -52,8 +62,21 @@ internal class OcrEngine(
                     OcrLine(text.text, text.score, quads[index].corners.map { OcrPoint(it.x, it.y) })
                 }
             }
+        val recognized = nanos()
         onProgress(1f)
-        return OcrPage(image.width, image.height, lines)
+        val (detectorWidth, detectorHeight) = boxes.detectorSize(image.width, image.height)
+        val stats =
+            OcrStats(
+                sourceWidth = image.width,
+                sourceHeight = image.height,
+                detectorSide = maxOf(detectorWidth, detectorHeight),
+                prepMillis = 0L,
+                detectMillis = (detected - started) / NANOS_PER_MILLI,
+                recognizeMillis = (recognized - detected) / NANOS_PER_MILLI,
+                model = variant.model,
+                threads = threads,
+            )
+        return OcrPage(image.width, image.height, lines, stats)
     }
 
     val openSessions: Int
@@ -184,6 +207,7 @@ internal class OcrEngine(
         private const val DETECTED = 0.3f
         private const val CLASSIFIED = 0.4f
         private const val NEWLINE = "\n"
+        private const val NANOS_PER_MILLI = 1_000_000L
     }
 }
 

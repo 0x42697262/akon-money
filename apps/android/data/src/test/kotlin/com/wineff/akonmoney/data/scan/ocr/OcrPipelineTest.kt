@@ -1,6 +1,7 @@
 package com.wineff.akonmoney.data.scan.ocr
 
 import ai.onnxruntime.OrtEnvironment
+import com.wineff.akonmoney.domain.model.OcrModel
 import org.junit.Test
 import java.io.File
 import javax.imageio.ImageIO
@@ -79,6 +80,27 @@ class OcrPipelineTest {
     }
 
     @Test
+    fun `a read reports its steps' times, the detector side, the model and the threads`() {
+        var ticks = 0L
+        val engine =
+            OcrEngine(
+                { name -> models.resolve(name).readBytes() },
+                environment = OrtEnvironment::getEnvironment,
+                nanos = { ticks.also { ticks += TICK } },
+            )
+        try {
+            val stats = engine.read(image(), OcrVariant.Small) {}.stats
+            assertEquals(OcrModel.Small, stats?.model)
+            assertEquals(THREADS, stats?.threads)
+            assertEquals(TICK / NANOS_PER_MILLI, stats?.detectMillis)
+            assertEquals(TICK / NANOS_PER_MILLI, stats?.recognizeMillis)
+            assertTrue((stats?.detectorSide ?: 0) in 1..DETECTOR_MAX, "${stats?.detectorSide}")
+        } finally {
+            engine.close()
+        }
+    }
+
+    @Test
     fun `a released reader frees its models and loads them again for the next read`() {
         val engine =
             OcrEngine({ name -> models.resolve(name).readBytes() }, environment = OrtEnvironment::getEnvironment)
@@ -95,6 +117,10 @@ class OcrPipelineTest {
     }
 
     private companion object {
+        const val TICK = 250_000_000L
+        const val NANOS_PER_MILLI = 1_000_000L
+        const val THREADS = 4
+        const val DETECTOR_MAX = 2000
         const val STRIPE_PITCH = 40
         const val STRIPE_INK = 12
         const val STRIPE_LEFT = 30

@@ -83,7 +83,16 @@ Tabs: **Home**, **History**, **Insights**, **More**. Home has three pages:
   tap a row to edit it in the usual editor, and **+ Add row** opens the usual Add sheet. Nothing is
   saved until **Save N expenses**, which saves all rows at once; **Undo** on Home removes exactly
   those expenses.
-- **Settings → Scanning**: **Suggest tags**, the text reader (Automatic, Accurate or Fast), and
+- **Several photos** (0.14.0, ADR 0037): pick up to 10 from the gallery, or tap **＋ Take another**
+  after each camera photo. Each photo is cropped, then read on the phone one after another while you
+  crop the next; ✕ removes a waiting or finished photo (with **Undo**). **Keep using the app** works
+  for the whole batch. The review shows each photo as its own card (its date, its note for every
+  row, fold or ⋮ → **Remove this photo**) or, in Settings, as photo tabs; a photo that couldn't be
+  read offers **Retry**, **Retake** and **Skip**. **Save N expenses from M photos** saves every
+  checked row at once. Thumbnails stay in memory only; no photo is kept.
+- **Settings → Scanning**: **Suggest tags**, **Progress detail** (Minimal, Standard, Detailed or
+  Technical with per-step timings, image size, model, threads and confidence; on this phone only),
+  **Review of several photos** (sections or tabs), the text reader (Automatic, Accurate or Fast), and
   **Test speed**, which times a bundled made-up sample receipt on your phone.
 
 ### History
@@ -219,8 +228,8 @@ configured server says so ("Sync isn't available in this build").
   header and the first three rows exactly as the file will have them, and the button reads
   **Save N rows · size**. **Columns** lets you tick, reorder (drag ≡ or ⋮ Move up / Move down) and
   rename columns; **Format** sets amounts as 1234.50 (the amount and the main amount), date only,
-  tag numbers instead of names, and the separator (comma, semicolon or tab). **Save as preset** keeps these choices (they sync). **Share** sends the file
-  to another app through the Android share sheet. The core does the filtering, the preview, the
+  tag numbers instead of names, and the separator (comma, semicolon or tab). **Save as preset** keeps these choices (they sync). The share icon
+  next to Save (0.14.0) sends the file to another app through the Android share sheet. The core does the filtering, the preview, the
   count and the size; without filters and with commas the file is the same as before. Keep the
   `exchange_rate`, `rate_source`, `rate_date`, `main_amount_minor` and `main_currency_code`
   columns (the Re-importable preset has them) so foreign-currency rows can be imported again.

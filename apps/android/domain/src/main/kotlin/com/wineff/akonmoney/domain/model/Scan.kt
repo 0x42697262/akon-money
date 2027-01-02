@@ -7,7 +7,20 @@ data class OcrPoint(val x: Double, val y: Double)
 
 data class OcrLine(val text: String, val score: Double, val corners: List<OcrPoint>)
 
-data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+enum class OcrModel { Small, Tiny }
+
+data class OcrStats(
+    val sourceWidth: Int,
+    val sourceHeight: Int,
+    val detectorSide: Int,
+    val prepMillis: Long,
+    val detectMillis: Long,
+    val recognizeMillis: Long,
+    val model: OcrModel,
+    val threads: Int,
+)
+
+data class OcrPage(val width: Int, val height: Int, val lines: List<OcrLine>, val stats: OcrStats? = null)
 
 enum class ScanRowKind { Item, Tax, Service }
 
@@ -115,6 +128,10 @@ enum class ScanDuplicateMatch { Likely, Possible }
 
 data class ScanDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val expense: Expense)
 
+data class ScanBatchDuplicate(val rowIndex: Int, val matched: ScanDuplicateMatch, val earlierRow: Int)
+
+data class ScanReadability(val median: Double?, val minimum: Double)
+
 data class ScanAmount(
     val amountMinor: Long,
     val currencyCode: String,
@@ -149,6 +166,21 @@ data class ScanPreview(val width: Int, val height: Int, val pixels: IntArray) {
         other is ScanPreview && other.width == width && other.height == height && other.pixels.contentEquals(pixels)
 
     override fun hashCode(): Int = (width * PRIME + height) * PRIME + pixels.contentHashCode()
+
+    fun scaledTo(side: Int): ScanPreview {
+        val longest = maxOf(width, height)
+        if (longest <= side || longest == 0) return this
+        val outWidth = (width.toLong() * side / longest).toInt().coerceAtLeast(1)
+        val outHeight = (height.toLong() * side / longest).toInt().coerceAtLeast(1)
+        val out = IntArray(outWidth * outHeight)
+        for (y in 0 until outHeight) {
+            val fromY = (y.toLong() * height / outHeight).toInt()
+            for (x in 0 until outWidth) {
+                out[y * outWidth + x] = pixels[fromY * width + (x.toLong() * width / outWidth).toInt()]
+            }
+        }
+        return ScanPreview(outWidth, outHeight, out)
+    }
 
     private companion object {
         const val PRIME = 31

@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -112,10 +114,11 @@ fun ReviewRowItem(
     highlighted: Boolean,
     actions: ReviewRowActions,
     menu: List<CurrencyChoice>? = null,
+    container: Color = MaterialTheme.colorScheme.background,
 ) {
     val skipped = row.duplicate?.choice == DuplicateChoice.Skipped
     val background by animateColorAsState(
-        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background,
+        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else container,
         label = HIGHLIGHT_LABEL,
     )
     val label = rowLabel(row)
@@ -174,9 +177,8 @@ private fun TitleLine(
     actions: ReviewRowActions,
     menu: List<CurrencyChoice>?,
 ) {
-    Row(verticalAlignment = Alignment.Top) {
+    Layout(content = {
         FlowRow(
-            modifier = Modifier.weight(1f),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
@@ -194,6 +196,20 @@ private fun TitleLine(
             })
             CurrencyMenu(menu, actions.menu)
         }
+    }, measurePolicy = TitleAndAmount)
+}
+
+private val TitleAndAmount = MeasurePolicy { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val amount = measurables[1].measure(loose)
+    val width = constraints.maxWidth
+    val room = (width - amount.width).coerceAtLeast(0)
+    val beside = measurables[0].minIntrinsicWidth(Constraints.Infinity) <= room
+    val title = measurables[0].measure(if (beside) loose.copy(maxWidth = room) else loose)
+    val height = if (beside) maxOf(title.height, amount.height) else title.height + amount.height
+    layout(width, height) {
+        title.place(0, 0)
+        amount.place(width - amount.width, if (beside) 0 else title.height)
     }
 }
 
@@ -490,11 +506,8 @@ private fun VatLine(row: ReviewRowUi, actions: ReviewRowActions) {
 
 @Composable
 private fun DuplicateBox(id: Long, duplicate: DuplicateUi, actions: ReviewRowActions) {
-    val locale = currentLocale()
-    val expense = duplicate.expense
-    val note = expense.notes.ifBlank { stringResource(R.string.review_duplicate_no_note) }
-    val day = DateFormats.format(expense.spentOn, DateSkeleton.Day, locale)
     val skipped = duplicate.choice == DuplicateChoice.Skipped
+    val text = duplicateText(duplicate, skipped)
     Surface(
         shape = BoxShape,
         color = MaterialTheme.akonColors.warn.copy(alpha = WARM_ALPHA),
@@ -503,13 +516,7 @@ private fun DuplicateBox(id: Long, duplicate: DuplicateUi, actions: ReviewRowAct
     ) {
         Column(modifier = Modifier.padding(MaterialTheme.padding.small)) {
             Text(
-                text =
-                stringResource(
-                    if (skipped) R.string.review_duplicate_skipped else R.string.review_duplicate,
-                    note,
-                    expense.amountDisplay,
-                    day,
-                ),
+                text = text,
                 style = MaterialTheme.typography.bodySmall,
             )
             Row {
@@ -526,6 +533,26 @@ private fun DuplicateBox(id: Long, duplicate: DuplicateUi, actions: ReviewRowAct
             }
         }
     }
+}
+
+@Composable
+private fun duplicateText(duplicate: DuplicateUi, skipped: Boolean): String {
+    val expense = duplicate.expense
+    if (expense == null) {
+        val photo = duplicate.photoNumber ?: 0
+        return stringResource(
+            if (skipped) R.string.review_duplicate_batch_skipped else R.string.review_duplicate_batch,
+            photo,
+        )
+    }
+    val note = expense.notes.ifBlank { stringResource(R.string.review_duplicate_no_note) }
+    val day = DateFormats.format(expense.spentOn, DateSkeleton.Day, currentLocale())
+    return stringResource(
+        if (skipped) R.string.review_duplicate_skipped else R.string.review_duplicate,
+        note,
+        expense.amountDisplay,
+        day,
+    )
 }
 
 @Composable

@@ -4,12 +4,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import com.wineff.akonmoney.domain.error.ErrorCode
 import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ScanConfirmation
 import com.wineff.akonmoney.domain.model.ScanLineReason
+import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowFlag
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagReason
+import com.wineff.akonmoney.domain.scan.ScanFailure
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagPickerState
 import com.wineff.akonmoney.ui.core.navigation.Route
@@ -26,7 +30,7 @@ class NewTagActions(
 )
 
 @Immutable
-data class DuplicateUi(val expense: Expense, val choice: DuplicateChoice)
+data class DuplicateUi(val expense: Expense?, val choice: DuplicateChoice, val photoNumber: Int? = null)
 
 @Immutable
 data class ReviewRowUi(
@@ -98,6 +102,21 @@ sealed interface ReviewDialog {
     data class AllCurrencies(val rowIds: List<Long>) : ReviewDialog
 }
 
+enum class PhotoPhase { Ready, Failed, Reading }
+
+@Immutable
+data class ReviewPhotoUi(
+    val key: String,
+    val number: Int,
+    val thumbnail: ScanPreview?,
+    val phase: PhotoPhase,
+    val failure: ScanFailure? = null,
+    val confirmation: ScanConfirmation? = null,
+    val name: String? = null,
+    val collapsed: Boolean = false,
+    val section: ReviewState? = null,
+)
+
 @Immutable
 data class ReviewState(
     val load: ReviewLoad = ReviewLoad.Loading,
@@ -118,6 +137,7 @@ data class ReviewState(
     val discountSeen: Boolean = false,
     val problems: List<ScanProblem> = emptyList(),
     val duplicateCount: Int = 0,
+    val batchDuplicateCount: Int = 0,
     val untaggedCount: Int = 0,
     val selecting: Boolean = false,
     val selectedCount: Int = 0,
@@ -130,8 +150,15 @@ data class ReviewState(
     val picker: TagPickerState? = null,
     val currencyChoices: List<CurrencyChoice> = emptyList(),
     val allCurrencies: List<CurrencyChoice> = emptyList(),
+    val photos: List<ReviewPhotoUi> = emptyList(),
+    val several: Boolean = false,
+    val layout: ScanReviewLayout = ScanReviewLayout.Sections,
+    val savingPhotos: Int = 0,
 ) {
     val canSave: Boolean get() = savedCount > 0 && !saving
+
+    val requestKeys: List<String>
+        get() = photos.mapNotNull { it.section?.requestKey }.ifEmpty { listOf(requestKey).filter { it.isNotEmpty() } }
 }
 
 enum class ReviewMessage {
@@ -144,6 +171,8 @@ enum class ReviewMessage {
     LineAdded,
     TagCreated,
     CurrencySet,
+    PhotoRemoved,
+    PhotoGone,
 }
 
 sealed interface ReviewEvent {

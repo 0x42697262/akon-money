@@ -5,23 +5,23 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.wineff.akonmoney.domain.error.DomainError
 import com.wineff.akonmoney.domain.model.Currency
-import com.wineff.akonmoney.domain.model.DraftAmount
 import com.wineff.akonmoney.domain.model.ExchangeRate
 import com.wineff.akonmoney.domain.model.Expense
 import com.wineff.akonmoney.domain.model.ExpenseDraft
-import com.wineff.akonmoney.domain.model.ScanAmount
-import com.wineff.akonmoney.domain.model.ScanDuplicateQuery
 import com.wineff.akonmoney.domain.model.ScanNote
+import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanRowKind
 import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.Tag
 import com.wineff.akonmoney.domain.model.TagDraft
 import com.wineff.akonmoney.domain.model.TagQuery
+import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.model.bestGroup
 import com.wineff.akonmoney.domain.model.tagKind
 import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
+import com.wineff.akonmoney.domain.scan.ScanBatch
 import com.wineff.akonmoney.domain.scan.ScanRepository
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.domain.scan.ScanSettings
@@ -33,6 +33,7 @@ import com.wineff.akonmoney.ui.core.navigation.DraftResult
 import com.wineff.akonmoney.ui.core.navigation.DraftTarget
 import com.wineff.akonmoney.ui.core.navigation.ExpenseSeed
 import com.wineff.akonmoney.ui.core.navigation.Route
+import com.wineff.akonmoney.ui.core.navigation.ScanSource
 import com.wineff.akonmoney.ui.feature.scan.ScanConstants
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -45,8 +46,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -54,7 +53,6 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.OffsetDateTime
 import java.time.temporal.ChronoUnit
 
 class ReviewViewModel(
@@ -67,7 +65,9 @@ class ReviewViewModel(
     private val currency: CurrencyRepository,
     private val clock: Clock,
 ) : ViewModel() {
-    private val review = MutableStateFlow(restoreOrTake())
+    private val thumbnails = mutableMapOf<String, ScanPreview>()
+    private val batch = MutableStateFlow(restoreOrTake())
+    private var dateTarget: String? = null
     private val selection = MutableStateFlow(savedState.get<ArrayList<Long>>(ScanConstants.SELECTION_KEY)?.toSet())
     private val dialog = MutableStateFlow<ReviewDialog?>(null)
     private val picker = MutableStateFlow<TagPickerState?>(null)
@@ -77,7 +77,7 @@ class ReviewViewModel(
     private val currencies = MutableStateFlow<List<Currency>>(emptyList())
     private val rateBook = ReviewRates(currency, { today }) { code -> eventChannel.send(ReviewEvent.Error(code)) }
     private val recent = MutableStateFlow<List<String>>(emptyList())
-    private var undoSnapshot: SavedReview? = null
+    private var undoSnapshot: SavedBatchReview? = null
     private val seededTimes = mutableMapOf<Long, LocalTime>()
     private var lastNotes: Map<Long, ScanNote> = emptyMap()
     private val eventChannel = Channel<ReviewEvent>(Channel.BUFFERED)
@@ -88,74 +88,40 @@ class ReviewViewModel(
 
     private val today: LocalDate get() = LocalDate.now(clock)
 
-    private val notes: Flow<Map<Long, ScanNote>> =
-        review.filterNotNull()
-            .map { current -> sharedOf(current) to current.rows.map { it.id to it.ownNote } }
-            .distinctUntilChanged()
-            .mapLatest { (shared, rows) ->
-                val composed = scans.notes(shared, rows.map { it.second })
-                rows.mapIndexed { index, row -> row.first to composed[index] }.toMap()
-            }.onStart { emit(emptyMap()) }
-
-    private val totals: Flow<ScanTotals?> =
-        combine(review.filterNotNull(), rateBook.rates) { current, known ->
-            current.rows.filter { it.saved }.map { rateBook.amountOf(current, it, known) } to current
-        }
-            .distinctUntilChanged { old, new -> old.first == new.first }
-            .mapLatest<Pair<List<ScanAmount>, SavedReview>, ScanTotals?> { (amounts, current) ->
-                scans.totals(amounts, current.currencyCode, current.totalMinor.takeIf { current.totalPrinted })
-            }.onStart { emit(null) }
-
-    private val conversions: Flow<Map<Long, Long?>> =
-        combine(review.filterNotNull(), rateBook.rates) { current, known ->
-            current.rows.map { it.id to rateBook.amountOf(current, it, known) } to current.currencyCode
-        }
-            .distinctUntilChanged()
-            .mapLatest { (rows, page) ->
-                val mains = scans.totals(rows.map { it.second }, page, null).rowMainMinor
-                rows.mapIndexed { index, row -> row.first to mains.getOrNull(index) }.toMap()
-            }.onStart { emit(emptyMap()) }
-
-    private val duplicates =
-        review.filterNotNull()
-            .map { current -> duplicateQueries(current) }
-            .distinctUntilChanged()
-            .mapLatest { queries -> findDuplicates(queries) }
-            .onStart { emit(emptyMap()) }
-
     private val tagData = combine(tags.tags(), preferences.preferences()) { all, prefs ->
-        TagData(all, tagGroups(all, prefs.categories), prefs.categories)
+        ReviewTagData(all, tagGroups(all, prefs.categories), prefs.categories)
     }
 
-    private val derived = combine(notes, totals, duplicates, conversions, rateBook.rates, ::Derived)
+    private val derivations = ReviewDerivations(batch, scans, rateBook, { today }, viewModelScope, eventChannel)
+    private val derived = derivations.derived
     private val ui =
         combine(selection, dialog, picker, highlighted, saving) { selected, open, pick, flash, busy ->
-            UiFlags(selected, open, pick, flash, busy)
+            ReviewUiFlags(selected, open, pick, flash, busy)
         }
 
     val state: StateFlow<ReviewState> =
-        combine(review, derived, ui, tagData, combine(currencies, settings.settings(), closed, recent, ::Extra)) {
+        combine(batch, derived, ui, tagData, combine(currencies, settings.settings(), closed, recent, ::ReviewExtra)) {
                 current,
                 computed,
                 flags,
                 tagInfo,
                 extra,
             ->
-            if (current == null) {
+            if (current == null || current.photos.isEmpty()) {
                 ReviewState(load = if (extra.closed) ReviewLoad.Closed else ReviewLoad.Gone)
             } else {
-                ReviewStates.build(
-                    ReviewInputs(
+                ReviewStates.buildBatch(
+                    BatchInputs(
                         current,
                         computed,
                         flags,
-                        tagInfo.all,
-                        tagInfo.groups,
-                        tagInfo.categories,
+                        tagInfo,
                         extra.currencies,
                         sharedMax,
                         today,
                         CurrencyMenus(extra.recent, dollars),
+                        thumbnails.toMap(),
+                        extra.settings.layout,
                     ),
                 ).copy(suggestTags = extra.settings.suggestTags)
             }
@@ -166,8 +132,11 @@ class ReviewViewModel(
         )
 
     init {
-        viewModelScope.launch { review.collect { savedState[ScanConstants.REVIEW_KEY] = it } }
-        viewModelScope.launch { notes.collect { lastNotes = it } }
+        markLostFollowUps()
+        viewModelScope.launch { batch.collect { savedState[ScanConstants.REVIEW_KEY] = it } }
+        viewModelScope.launch { session.batch.collect { followUps(it) } }
+        viewModelScope.launch { derivations.matches.collect { derivations.reopen(batch, it) } }
+        viewModelScope.launch { derivations.notes.collect { lastNotes = it } }
         viewModelScope.launch {
             selection.collect { savedState[ScanConstants.SELECTION_KEY] = it?.let { ids -> ArrayList(ids) } }
         }
@@ -190,63 +159,121 @@ class ReviewViewModel(
                 }
         }
         viewModelScope.launch {
-            review.filterNotNull().map { current -> rateBook.keys(current) }.distinctUntilChanged().collect { keys ->
-                rateBook.resolve(keys)
-            }
+            batch.filterNotNull().map { current -> current.ready.flatMap { rateBook.keys(it) }.toSet() }
+                .distinctUntilChanged().collect { keys ->
+                    rateBook.resolve(keys)
+                }
         }
     }
 
-    private fun restoreOrTake(): SavedReview? = savedState.get<SavedReview>(ScanConstants.REVIEW_KEY)
-        ?: session.take()?.let(SavedReview::of)?.let { taken ->
-            taken.copy(sharedNote = taken.sharedNote.take(scans.sharedNoteMaxChars()))
-        }
-
-    private fun sharedOf(current: SavedReview): String = if (current.sharedNoteOpen) current.sharedNote.trim() else ""
-
-    private fun duplicateQueries(current: SavedReview): List<Pair<Long, ScanDuplicateQuery>> = current.rows
-        .filter { it.amountMinor > 0 }
-        .map { row ->
-            row.id to
-                ScanDuplicateQuery(
-                    amountMinor = row.amountMinor,
-                    currencyCode = row.currencyCode,
-                    date = row.date ?: today,
-                    note = row.customNote ?: row.ownNote,
-                    sharedNote = sharedOf(current).ifEmpty { null },
-                )
-        }
-
-    private suspend fun findDuplicates(queries: List<Pair<Long, ScanDuplicateQuery>>) = if (queries.isEmpty()) {
-        emptyMap()
-    } else {
-        try {
-            scans.duplicates(queries.map { it.second }).associate { found ->
-                queries[found.rowIndex].first to
-                    found.expense
+    private fun restoreOrTake(): SavedBatchReview? = savedState.get<SavedBatchReview>(ScanConstants.REVIEW_KEY)
+        ?: session.takeBatch()?.let { photos ->
+            photos.forEachIndexed { index, photo ->
+                photo.thumbnail?.let {
+                    thumbnails[SavedBatchReview.keyOf(SavedBatchReview.numberOf(photo, index))] = it
+                }
             }
-        } catch (error: DomainError) {
-            eventChannel.send(ReviewEvent.Error(error.code))
-            emptyMap()
+            SavedBatchReview.of(photos).mapReviews(::trimmed)
         }
+
+    private fun trimmed(taken: SavedReview): SavedReview =
+        taken.copy(sharedNote = taken.sharedNote.take(scans.sharedNoteMaxChars()))
+
+    private fun markLostFollowUps() {
+        val current = batch.value ?: return
+        batch.value = current.withLostFollowUps(session.batch.value.photos.mapNotNull { it.target }.toSet())
     }
 
-    private fun change(undoable: Boolean = false, block: (SavedReview) -> SavedReview) {
-        val current = review.value ?: return
+    private fun followUps(value: ScanBatch) {
+        batch.update { latest -> latest?.withLostFollowUps(value.photos.mapNotNull { it.target }.toSet()) }
+        val current = batch.value ?: return
+        value.photos.filter { photo -> photo.target != null && current.photos.any { it.key == photo.target } }
+            .forEach { photo ->
+                val key = photo.target ?: return@forEach
+                photo.thumbnail?.let { thumbnails[key] = it }
+                batch.update { latest -> latest?.withFollowUp(key, photo, ::trimmed) }
+                if (photo.settled) session.release(photo.id)
+            }
+    }
+
+    private fun keyOrFirst(key: String?): String? = key ?: batch.value?.photos?.firstOrNull { it.review != null }?.key
+
+    private fun reviewOf(key: String?): Pair<String, SavedReview>? {
+        val target = keyOrFirst(key)
+        return batch.value?.photos?.firstOrNull { it.key == target }?.review?.let { target.orEmpty() to it }
+    }
+
+    private fun sharedOf(current: SavedReview): String = sharedNoteOf(current)
+
+    private fun change(undoable: Boolean = false, block: (SavedReview) -> SavedReview) =
+        changeBatch(undoable) { it.mapReviews(block) }
+
+    private fun changePhoto(key: String?, undoable: Boolean = false, block: (SavedReview) -> SavedReview) {
+        val target = keyOrFirst(key) ?: return
+        changeBatch(undoable) { it.mapReview(target, block) }
+    }
+
+    private fun changeBatch(undoable: Boolean = false, block: (SavedBatchReview) -> SavedBatchReview) {
+        val current = batch.value ?: return
+        val dropped = undoSnapshot
         undoSnapshot = if (undoable) current else null
-        review.value = block(current)
+        batch.value = block(current)
+        dropped?.let(::releaseGone)
     }
+
+    fun undoExpired() {
+        undoSnapshot?.also { undoSnapshot = null }?.let(::releaseGone)
+    }
+
+    private fun releaseGone(snapshot: SavedBatchReview) =
+        snapshot.sessionIdsGoneFrom(batch.value, undoSnapshot).forEach(session::skip)
 
     fun undo() {
         val snapshot = undoSnapshot ?: return
         undoSnapshot = null
-        review.value = snapshot
+        batch.value = snapshot
     }
 
-    fun openSharedNote() = change { it.copy(sharedNoteOpen = true) }
+    fun openSharedNote(key: String? = null) = changePhoto(key) { it.copy(sharedNoteOpen = true) }
 
-    fun setSharedNote(text: String) = change { it.copy(sharedNote = text.take(sharedMax), sharedNoteOpen = true) }
+    fun setSharedNote(text: String, key: String? = null) =
+        changePhoto(key) { it.copy(sharedNote = text.take(sharedMax), sharedNoteOpen = true) }
 
-    fun removeSharedNote() = change { it.copy(sharedNote = "", sharedNoteOpen = false) }
+    fun removeSharedNote(key: String? = null) = changePhoto(key) { it.copy(sharedNote = "", sharedNoteOpen = false) }
+
+    fun togglePhoto(key: String) = changeBatch {
+        it.mapPhoto(key) { photo -> photo.copy(collapsed = !photo.collapsed) }
+    }
+
+    fun removePhoto(key: String) {
+        val current = batch.value ?: return
+        val photo = current.photos.firstOrNull { it.key == key }
+        when {
+            photo == null -> Unit
+
+            current.photos.size == 1 -> discard()
+
+            else -> {
+                val rowIds = photo.review?.rows?.map { it.id }?.toSet().orEmpty()
+                changeBatch(undoable = true) { it.withPhotos(it.photos.filterNot { item -> item.key == key }) }
+                selection.update { selected -> selected?.let { it - rowIds } }
+                send(ReviewEvent.Message(ReviewMessage.PhotoRemoved, photo.number))
+            }
+        }
+    }
+
+    fun retryPhoto(key: String) {
+        val photo = batch.value?.photos?.firstOrNull { it.key == key && it.failure != null } ?: return
+        val retried = photo.sessionId?.let { session.retry(it, key) }
+        changeBatch { it.mapPhoto(key) { saved -> saved.copy(reading = retried != null, sessionId = retried) } }
+        if (retried == null) send(ReviewEvent.Message(ReviewMessage.PhotoGone, photo.number))
+    }
+
+    fun retakePhoto(key: String) {
+        val photo = batch.value?.photos?.firstOrNull { it.key == key } ?: return
+        val source = if (photo.fromCamera) ScanSource.Camera else ScanSource.Gallery
+        send(ReviewEvent.Navigate(Route.ScanCapture(source, key)))
+    }
 
     fun toggleIncluded(id: Long) = change { current -> current.mapRow(id) { it.copy(included = !it.included) } }
 
@@ -271,7 +298,8 @@ class ReviewViewModel(
         send(ReviewEvent.Message(ReviewMessage.RowDeleted))
     }
 
-    fun openSetDate() {
+    fun openSetDate(key: String? = null) {
+        dateTarget = key
         dialog.value = ReviewDialog.SetDate
     }
 
@@ -285,7 +313,13 @@ class ReviewViewModel(
 
     fun setAllDates(date: LocalDate) {
         dialog.value = null
-        change(undoable = true) { current -> current.mapRows { it.copy(date = date) } }
+        val target = dateTarget
+        dateTarget = null
+        if (target == null) {
+            change(undoable = true) { current -> current.mapRows { it.copy(date = date) } }
+        } else {
+            changePhoto(target, undoable = true) { current -> current.mapRows { it.copy(date = date) } }
+        }
         send(ReviewEvent.Message(ReviewMessage.DatesSet, date = date))
     }
 
@@ -299,7 +333,7 @@ class ReviewViewModel(
     }
 
     fun openCurrencyMenu(rowId: Long) {
-        if (review.value?.rows?.any { it.id == rowId } != true) return
+        if (batch.value?.photoOfRow(rowId) == null) return
         dialog.value = ReviewDialog.CurrencyMenu(rowId)
     }
 
@@ -324,13 +358,13 @@ class ReviewViewModel(
         val ids = chosenRows()?.toSet().orEmpty()
         val fromSelection = selection.value != null
         dialog.value = null
-        val current = review.value
+        val current = batch.value
         val target = currencies.value.firstOrNull { it.code == code }
         if (ids.isEmpty() || current == null || target == null) return
         viewModelScope.launch {
             try {
                 val changed =
-                    current.rows
+                    current.ready.flatMap { it.rows }
                         .filter { it.id in ids && it.currencyCode != code }
                         .associate { row -> row.id to convertedAmount(row, target) }
                 change { latest ->
@@ -374,7 +408,7 @@ class ReviewViewModel(
     }
 
     fun selectAll() {
-        selection.value = review.value?.rows?.map { it.id }?.toSet().orEmpty()
+        selection.value = batch.value?.ready?.flatMap { review -> review.rows.map { it.id } }?.toSet().orEmpty()
     }
 
     fun endSelection() {
@@ -382,7 +416,7 @@ class ReviewViewModel(
     }
 
     fun openTags(rowId: Long) {
-        val row = review.value?.rows?.firstOrNull { it.id == rowId } ?: return
+        val row = rowOf(rowId) ?: return
         picker.value = TagPickerState(row.tagIds.toList())
         dialog.value = ReviewDialog.Tags(listOf(rowId))
     }
@@ -418,18 +452,19 @@ class ReviewViewModel(
         }
     }
 
-    fun addRow() {
-        val current = review.value ?: return
-        val seed = ExpenseSeed(currencyCode = current.currencyCode, date = state.value.headerDate ?: today)
+    fun addRow(key: String? = null) {
+        val current = reviewOf(key)?.second ?: return
+        val headerDate = current.rows.filter { it.saved }.map { it.date }.distinct().singleOrNull()
+        val seed = ExpenseSeed(currencyCode = current.currencyCode, date = headerDate ?: today)
         send(ReviewEvent.Navigate(Route.AddExpense(seed, DraftTarget(current.requestKey))))
     }
 
     fun editRow(id: Long) {
-        val current = review.value ?: return
+        val current = batch.value?.photoOfRow(id)?.review ?: return
         val index = current.rows.indexOfFirst { it.id == id }
         val row = current.rows.getOrNull(index) ?: return
         val minor = currencyOf(row.currencyCode)
-        val time = timeOf(current, row, entryTime())
+        val time = reviewTime(current, row, entryTime())
         seededTimes[id] = time
         val seed =
             ExpenseSeed(
@@ -448,18 +483,17 @@ class ReviewViewModel(
     }
 
     fun onDraftResult(result: DraftResult) {
-        val current = review.value ?: return
-        if (result.target.requestKey != current.requestKey) return
+        val photo = batch.value?.photoOfRequest(result.target.requestKey) ?: return
         val rowId = result.target.rowId
         when {
             result.deleted && rowId != null -> deleteRow(rowId)
-            rowId == null -> addDraftRow(result)
+            rowId == null -> addDraftRow(photo.key, result)
             else -> updateDraftRow(rowId, result)
         }
     }
 
-    private fun addDraftRow(result: DraftResult) {
-        val current = review.value ?: return
+    private fun addDraftRow(key: String, result: DraftResult) {
+        val current = reviewOf(key)?.second ?: return
         val id = current.nextId
         val row =
             SavedRow(
@@ -476,12 +510,12 @@ class ReviewViewModel(
                 included = true,
                 flags = ArrayList(),
             ).withRate(result.rate)
-        change { it.copy(rows = ArrayList(it.rows + row), nextId = id + 1) }
+        changePhoto(key) { it.copy(rows = ArrayList(it.rows + row), nextId = id + 1) }
         flash(id, ReviewMessage.RowAdded)
     }
 
     private fun updateDraftRow(id: Long, result: DraftResult) {
-        val row = review.value?.rows?.firstOrNull { it.id == id } ?: return
+        val row = rowOf(id) ?: return
         val typed = result.seed.note.trim()
         val custom = if (typed == composedNote(row)) row.customNote else typed
         val seeded = seededTimes.remove(id)
@@ -489,8 +523,8 @@ class ReviewViewModel(
         flash(id, ReviewMessage.RowUpdated)
     }
 
-    fun addLine(index: Int) {
-        val current = review.value ?: return
+    fun addLine(index: Int, key: String? = null) {
+        val (target, current) = reviewOf(key) ?: return
         val line = current.lines.getOrNull(index)?.takeIf { !it.added && it.amountMinor != 0L } ?: return
         val id = current.nextId
         val row =
@@ -517,7 +551,7 @@ class ReviewViewModel(
                 item
             }
         }
-        change { it.copy(rows = ArrayList(it.rows + row), lines = ArrayList(lines), nextId = id + 1) }
+        changePhoto(target) { it.copy(rows = ArrayList(it.rows + row), lines = ArrayList(lines), nextId = id + 1) }
         flash(id, ReviewMessage.LineAdded)
     }
 
@@ -544,16 +578,7 @@ class ReviewViewModel(
     }
 
     private suspend fun suggestMissing() {
-        val current = review.value ?: return
-        val missing = current.rows.filter { it.tagIds.isEmpty() && !it.dismissed }
-        if (missing.isEmpty()) return
-        val queries = missing.map { TagQuery(it.ownNote, it.payee, it.kind.tagKind(current.confirmation)) }
-        val found = scans.suggestTags(queries, current.storeName)
-        val byId =
-            missing
-                .mapIndexed { index, row ->
-                    row.id to found.getOrNull(index).orEmpty().bestGroup(charge = row.kind != ScanRowKind.Item)
-                }.toMap()
+        val byId = batch.value?.ready.orEmpty().flatMap { suggestionsFor(it) }.toMap()
         change { latest ->
             latest.mapRows { row ->
                 val best = byId[row.id].orEmpty()
@@ -563,6 +588,16 @@ class ReviewViewModel(
                     row
                 }
             }
+        }
+    }
+
+    private suspend fun suggestionsFor(current: SavedReview): List<Pair<Long, List<TagSuggestion>>> {
+        val missing = current.rows.filter { it.tagIds.isEmpty() && !it.dismissed }
+        if (missing.isEmpty()) return emptyList()
+        val queries = missing.map { TagQuery(it.ownNote, it.payee, it.kind.tagKind(current.confirmation)) }
+        val found = scans.suggestTags(queries, current.storeName)
+        return missing.mapIndexed { index, row ->
+            row.id to found.getOrNull(index).orEmpty().bestGroup(charge = row.kind != ScanRowKind.Item)
         }
     }
 
@@ -594,7 +629,7 @@ class ReviewViewModel(
     }
 
     fun openNewTag(rowId: Long) {
-        val row = review.value?.rows?.firstOrNull { it.id == rowId } ?: return
+        val row = rowOf(rowId) ?: return
         val category = state.value.categories.firstOrNull().orEmpty()
         dialog.value = ReviewDialog.NewTag(rowId, row.payee.orEmpty(), category)
     }
@@ -617,7 +652,7 @@ class ReviewViewModel(
                 val color = siblings.firstOrNull()?.color ?: ScanConstants.NEW_TAG_COLOR
                 val draft = TagDraft(name, color, open.category, transfers)
                 val tag = tags.create(draft)
-                val payee = review.value?.rows?.firstOrNull { it.id == open.rowId }?.payee
+                val payee = rowOf(open.rowId)?.payee
                 change { current ->
                     current.mapRows { row ->
                         val samePayee =
@@ -639,27 +674,32 @@ class ReviewViewModel(
     }
 
     fun requestDiscard() {
-        if (review.value?.rows.isNullOrEmpty()) discard() else dialog.value = ReviewDialog.Discard
+        val rows = batch.value?.ready?.flatMap { it.rows }
+        if (rows.isNullOrEmpty()) discard() else dialog.value = ReviewDialog.Discard
     }
 
     fun discard() {
         dialog.value = null
         closed.value = true
-        review.value = null
+        batch.value = null
+        session.end()
         send(ReviewEvent.Close)
     }
 
     fun save() {
-        val current = review.value?.takeIf { !saving.value } ?: return
-        val rows = current.rows.filter { it.saved }.takeIf { it.isNotEmpty() } ?: return
+        val current = batch.value?.takeIf { !saving.value } ?: return
+        val rows =
+            current.ready.flatMap { review -> review.rows.filter { it.saved }.map { review to it } }
+                .takeIf { it.isNotEmpty() } ?: return
         saving.value = true
         val entry = entryTime()
         viewModelScope.launch {
             try {
-                val drafts = rows.map { row -> draftOf(current, row, entry) }
+                val drafts = rows.map { (review, row) -> draftOf(review, row, entry) }
                 val saved = scans.saveAll(drafts)
                 closed.value = true
-                review.value = null
+                batch.value = null
+                session.end()
                 eventChannel.send(ReviewEvent.Saved(saved))
             } catch (error: DomainError) {
                 eventChannel.send(ReviewEvent.Error(error.code))
@@ -669,29 +709,17 @@ class ReviewViewModel(
         }
     }
 
-    private suspend fun draftOf(current: SavedReview, row: SavedRow, entry: LocalTime): ExpenseDraft {
-        val note = row.customNote ?: scans.notes(sharedOf(current), listOf(row.ownNote)).first().text
-        val date = row.date ?: today
-        val time = timeOf(current, row, entry)
-        return ExpenseDraft(
-            amount = DraftAmount.Minor(row.amountMinor),
-            notes = note.trim(),
-            spentAt = OffsetDateTime.of(date, time, clock.zone.rules.getOffset(date.atTime(time))),
-            tagIds = row.tagIds.toList(),
-            currencyCode = row.currencyCode,
-            rate = rateBook.forSave(current, row, date),
-        )
-    }
+    private suspend fun draftOf(current: SavedReview, row: SavedRow, entry: LocalTime): ExpenseDraft =
+        reviewDraft(current, row, entry, scans, clock) { date -> rateBook.forSave(current, row, date) }
 
     private fun entryTime(): LocalTime = LocalTime.now(clock).truncatedTo(ChronoUnit.MINUTES)
 
-    private fun timeOf(current: SavedReview, row: SavedRow, entry: LocalTime): LocalTime =
-        row.time ?: current.time?.takeIf { row.date == current.date } ?: entry
-
     private fun composedNote(row: SavedRow): String = row.customNote ?: lastNotes[row.id]?.text ?: listOf(
-        review.value?.let(::sharedOf).orEmpty(),
+        batch.value?.photoOfRow(row.id)?.review?.let(::sharedOf).orEmpty(),
         row.ownNote,
     ).filter { it.isNotBlank() }.joinToString(ScanConstants.NOTE_SEPARATOR)
+
+    private fun rowOf(id: Long): SavedRow? = batch.value?.photoOfRow(id)?.review?.rows?.firstOrNull { it.id == id }
 
     private fun currencyOf(code: String): Int = currencies.value.firstOrNull { it.code == code }?.exponent
         ?: ScanConstants.DEFAULT_EXPONENT
@@ -710,29 +738,32 @@ class ReviewViewModel(
     }
 
     suspend fun awaitLoaded(): ReviewState = state.first { it.load != ReviewLoad.Loading }
-
-    private data class TagData(val all: List<Tag>, val groups: List<TagGroup>, val categories: List<String>)
-
-    private data class Extra(
-        val currencies: List<Currency>,
-        val settings: ScanSettings,
-        val closed: Boolean,
-        val recent: List<String>,
-    )
-
-    internal data class Derived(
-        val notes: Map<Long, ScanNote>,
-        val totals: ScanTotals?,
-        val duplicates: Map<Long, Expense>,
-        val mains: Map<Long, Long?> = emptyMap(),
-        val rates: Map<RateKey, ExchangeRate?> = emptyMap(),
-    )
-
-    internal data class UiFlags(
-        val selection: Set<Long>?,
-        val dialog: ReviewDialog?,
-        val picker: TagPickerState?,
-        val highlighted: Long?,
-        val saving: Boolean,
-    )
 }
+
+internal data class ReviewTagData(val all: List<Tag>, val groups: List<TagGroup>, val categories: List<String>)
+
+private data class ReviewExtra(
+    val currencies: List<Currency>,
+    val settings: ScanSettings,
+    val closed: Boolean,
+    val recent: List<String>,
+)
+
+internal data class ReviewDerived(
+    val notes: Map<Long, ScanNote>,
+    val totalsByReview: Map<String, ScanTotals>,
+    val duplicates: Map<Long, Expense>,
+    val mains: Map<Long, Long?> = emptyMap(),
+    val rates: Map<RateKey, ExchangeRate?> = emptyMap(),
+    val batchTotals: ScanTotals? = null,
+    val totals: ScanTotals? = null,
+    val earlier: Map<Long, Int> = emptyMap(),
+)
+
+internal data class ReviewUiFlags(
+    val selection: Set<Long>?,
+    val dialog: ReviewDialog?,
+    val picker: TagPickerState?,
+    val highlighted: Long?,
+    val saving: Boolean,
+)

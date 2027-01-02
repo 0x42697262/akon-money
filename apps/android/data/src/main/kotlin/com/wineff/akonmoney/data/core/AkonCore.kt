@@ -4,7 +4,9 @@ import com.wineff.akonmoney.ffi.BackupSummaryOut
 import com.wineff.akonmoney.ffi.CurrencyOut
 import com.wineff.akonmoney.ffi.HttpSender
 import com.wineff.akonmoney.ffi.KeystoreSealer
+import com.wineff.akonmoney.ffi.OcrPageInput
 import com.wineff.akonmoney.ffi.ReceiptNoteOut
+import com.wineff.akonmoney.ffi.ReceiptReadabilityOut
 import com.wineff.akonmoney.ffi.ReviewAmountInput
 import com.wineff.akonmoney.ffi.ReviewTotalsOut
 import com.wineff.akonmoney.ffi.SpendingTierOut
@@ -31,6 +33,7 @@ import com.wineff.akonmoney.ffi.legacyMajorToMinor as ffiLegacyMajorToMinor
 import com.wineff.akonmoney.ffi.minorToLegacyMajor as ffiMinorToLegacyMajor
 import com.wineff.akonmoney.ffi.payeeUsualWindow as ffiPayeeUsualWindow
 import com.wineff.akonmoney.ffi.receiptNote as ffiReceiptNote
+import com.wineff.akonmoney.ffi.receiptReadability as ffiReceiptReadability
 import com.wineff.akonmoney.ffi.receiptReviewTotals as ffiReceiptReviewTotals
 import com.wineff.akonmoney.ffi.receiptSharedNoteMaxChars as ffiReceiptSharedNoteMaxChars
 import com.wineff.akonmoney.ffi.spendingTiers as ffiSpendingTiers
@@ -81,6 +84,8 @@ internal interface AkonCore : AutoCloseable {
     fun dollarCurrencies(): List<String> = ffiDollarCurrencies()
 
     fun receiptNote(sharedNote: String, rowNote: String): ReceiptNoteOut = ffiReceiptNote(sharedNote, rowNote)
+
+    fun receiptReadability(page: OcrPageInput): ReceiptReadabilityOut = ffiReceiptReadability(page)
 
     fun receiptSharedNoteMaxChars(): Int = ffiReceiptSharedNoteMaxChars().toInt()
 

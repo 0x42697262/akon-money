@@ -1,9 +1,13 @@
 package com.wineff.akonmoney.ui.feature.scan.review
 
 import com.wineff.akonmoney.domain.model.Currency
+import com.wineff.akonmoney.domain.model.Expense
+import com.wineff.akonmoney.domain.model.ScanPreview
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.model.ScanRowKind
+import com.wineff.akonmoney.domain.model.ScanTotals
 import com.wineff.akonmoney.domain.model.Tag
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.ui.core.components.tagpicker.TagGroup
 import com.wineff.akonmoney.ui.core.format.FractionMode
 import com.wineff.akonmoney.ui.core.format.format
@@ -15,8 +19,8 @@ import kotlin.math.abs
 
 internal data class ReviewInputs(
     val review: SavedReview,
-    val derived: ReviewViewModel.Derived,
-    val flags: ReviewViewModel.UiFlags,
+    val derived: ReviewDerived,
+    val flags: ReviewUiFlags,
     val tags: List<Tag>,
     val groups: List<TagGroup>,
     val categories: List<String>,
@@ -24,6 +28,19 @@ internal data class ReviewInputs(
     val sharedMax: Int,
     val today: LocalDate,
     val menus: CurrencyMenus = CurrencyMenus(),
+)
+
+internal data class BatchInputs(
+    val batch: SavedBatchReview,
+    val derived: ReviewDerived,
+    val flags: ReviewUiFlags,
+    val tags: ReviewTagData,
+    val currencies: List<Currency>,
+    val sharedMax: Int,
+    val today: LocalDate,
+    val menus: CurrencyMenus,
+    val thumbnails: Map<String, ScanPreview>,
+    val layout: ScanReviewLayout,
 )
 
 internal data class CurrencyMenus(val recent: List<String> = emptyList(), val dollars: List<String> = emptyList())
@@ -43,6 +60,99 @@ internal object ReviewStates {
         )
 
     fun input(minor: Long, exponent: Int): String = minorToFixedInput(minor, exponent)
+
+    fun buildBatch(inputs: BatchInputs): ReviewState {
+        val batch = inputs.batch
+        val sections = sectionsOf(inputs)
+        val photos = photoUis(inputs, sections)
+        val single = sections.values.singleOrNull()
+        if (!batch.several && single != null) return single.copy(photos = photos, layout = inputs.layout)
+        val built = sections.values.filterNotNull()
+        val all = inputs.derived.batchTotals
+        val main = batch.ready.firstOrNull()?.mainCurrency ?: inputs.currencies.firstOrNull()?.code.orEmpty()
+        val mainCurrency = currencyOf(inputs.currencies, main)
+        val rows = built.flatMap { it.rows }
+        return ReviewState(
+            load = ReviewLoad.Content,
+            requestKey = built.firstOrNull()?.requestKey.orEmpty(),
+            today = inputs.today,
+            savedCount = built.sumOf { it.savedCount },
+            sumText = batchSum(inputs, all, mainCurrency),
+            severalCurrencies = (all?.byCurrency?.size ?: 0) > 1,
+            mainTotalText =
+            all?.mainMinor?.takeIf {
+                batch.ready.any { review -> review.rows.any { it.saved && it.currencyCode != main } }
+            }
+                ?.let { money(it, mainCurrency) },
+            sharedNoteMax = inputs.sharedMax,
+            rows = rows,
+            duplicateCount = built.sumOf { it.duplicateCount },
+            batchDuplicateCount = built.sumOf { it.batchDuplicateCount },
+            untaggedCount = built.sumOf { it.untaggedCount },
+            selecting = inputs.flags.selection != null,
+            selectedCount = inputs.flags.selection?.size ?: 0,
+            highlighted = inputs.flags.highlighted,
+            saving = inputs.flags.saving,
+            dialog = inputs.flags.dialog,
+            tagGroups = inputs.tags.groups,
+            categories = inputs.tags.categories,
+            picker = inputs.flags.picker,
+            currencyChoices = built.firstOrNull { it.currencyChoices.isNotEmpty() }?.currencyChoices.orEmpty(),
+            allCurrencies = built.firstOrNull { it.allCurrencies.isNotEmpty() }?.allCurrencies.orEmpty(),
+            photos = photos,
+            several = true,
+            layout = inputs.layout,
+            savingPhotos = built.count { it.savedCount > 0 },
+        )
+    }
+
+    private fun sectionsOf(inputs: BatchInputs): Map<String, ReviewState?> = inputs.batch.photos.associate { photo ->
+        photo.key to photo.review?.let { review ->
+            build(
+                ReviewInputs(
+                    review,
+                    inputs.derived.copy(totals = inputs.derived.totalsByReview[review.requestKey]),
+                    inputs.flags,
+                    inputs.tags.all,
+                    inputs.tags.groups,
+                    inputs.tags.categories,
+                    inputs.currencies,
+                    inputs.sharedMax,
+                    inputs.today,
+                    inputs.menus,
+                ),
+            )
+        }
+    }
+
+    private fun photoUis(inputs: BatchInputs, sections: Map<String, ReviewState?>): List<ReviewPhotoUi> =
+        inputs.batch.photos.map { photo ->
+            val review = photo.review
+            ReviewPhotoUi(
+                key = photo.key,
+                number = photo.number,
+                thumbnail = inputs.thumbnails[photo.key],
+                phase =
+                when {
+                    photo.reading -> PhotoPhase.Reading
+                    review == null -> PhotoPhase.Failed
+                    else -> PhotoPhase.Ready
+                },
+                failure = photo.failure?.asScanFailure(),
+                confirmation = review?.confirmationKind,
+                name = review?.let { it.payee ?: it.storeName },
+                collapsed = photo.collapsed,
+                section = sections[photo.key],
+            )
+        }
+
+    private fun batchSum(inputs: BatchInputs, totals: ScanTotals?, main: Currency): String {
+        val parts = totals?.byCurrency.orEmpty()
+        if (parts.isEmpty()) return money(totals?.sumMinor ?: 0, main)
+        return parts.joinToString(SUM_SEPARATOR) { part ->
+            money(part.sumMinor ?: 0, currencyOf(inputs.currencies, part.currencyCode))
+        }
+    }
 
     fun build(inputs: ReviewInputs): ReviewState {
         val review = inputs.review
@@ -77,6 +187,10 @@ internal object ReviewStates {
             discountSeen = review.discountSeen,
             problems = review.problems.filter { it in NOTICES && (it != ScanProblem.Unreadable || rows.isNotEmpty()) },
             duplicateCount = rows.count { it.duplicate?.choice == DuplicateChoice.Open },
+            batchDuplicateCount = rows.count {
+                it.duplicate?.choice == DuplicateChoice.Open &&
+                    it.duplicate.expense == null
+            },
             untaggedCount = saved.count { it.tagIds.isEmpty() },
             selecting = inputs.flags.selection != null,
             selectedCount = inputs.flags.selection?.size ?: 0,
@@ -207,7 +321,7 @@ internal object ReviewStates {
             suggested = row.suggested,
             reason = row.reason.takeIf { row.suggested },
             newTag = row.payee?.takeIf { row.tagIds.isEmpty() && !row.dismissed && row.kind == ScanRowKind.Item },
-            duplicate = found?.takeIf { row.duplicate != DuplicateChoice.Kept }?.let { DuplicateUi(it, row.duplicate) },
+            duplicate = duplicateOf(inputs, row, found),
             noteShortened = row.customNote == null && inputs.derived.notes[row.id]?.shortened == true,
             selected = inputs.flags.selection?.contains(row.id) == true,
             conversion = conversionOf(inputs, row),
@@ -218,16 +332,22 @@ internal object ReviewStates {
         )
     }
 
+    private fun duplicateOf(inputs: ReviewInputs, row: SavedRow, found: Expense?): DuplicateUi? {
+        val earlier = inputs.derived.earlier[row.id]
+        return when {
+            row.duplicate == DuplicateChoice.Kept -> null
+            found != null -> DuplicateUi(found, row.duplicate)
+            earlier != null -> DuplicateUi(null, row.duplicate, earlier)
+            else -> null
+        }
+    }
+
     private fun headerDateOf(saved: List<SavedRow>): LocalDate? {
         val dates = saved.map { it.date }.distinct()
         return dates.singleOrNull()
     }
 
-    private fun reconciliation(
-        review: SavedReview,
-        totals: com.wineff.akonmoney.domain.model.ScanTotals?,
-        currency: Currency,
-    ): Reconciliation? {
+    private fun reconciliation(review: SavedReview, totals: ScanTotals?, currency: Currency): Reconciliation? {
         val total = review.totalMinor.takeIf { review.totalPrinted }
         val difference = totals?.differenceMinor
         val sum = totals?.sumMinor

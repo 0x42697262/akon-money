@@ -8,6 +8,7 @@ import com.wineff.akonmoney.domain.repository.LogLevel
 import com.wineff.akonmoney.ffi.AnalyticsReportOut
 import com.wineff.akonmoney.ffi.AppStateEntryOut
 import com.wineff.akonmoney.ffi.BackupSummaryOut
+import com.wineff.akonmoney.ffi.BatchDuplicateOut
 import com.wineff.akonmoney.ffi.CategorySeriesOut
 import com.wineff.akonmoney.ffi.CsvColumnConfigOut
 import com.wineff.akonmoney.ffi.CsvExportFilterInput
@@ -202,6 +203,13 @@ open class FakeStore : StoreInterface {
 
     override fun findDuplicates(rows: List<DuplicateQueryInput>, zoneId: String): List<ReceiptDuplicateOut> =
         unsupported()
+
+    override fun findDuplicatesInBatch(
+        rows: List<DuplicateQueryInput>,
+        photos: List<UInt>,
+        candidates: List<Boolean>,
+        zoneId: String,
+    ): List<BatchDuplicateOut> = unsupported()
 
     override fun deleteTag(id: Long): Unit = unsupported()
 

@@ -99,7 +99,8 @@ const SETTING_MISMATCH: &str = "
         ON s.kind = 'setting' AND json_extract(s.payload, '$.state.key') = a.key AND s.deleted = 0
     WHERE a.key NOT IN ('akon-money:home-last-page:v1', 'akon-money:history-last-page:v1', 'akon-money:dynamic-color:v1',
                         'akon-money:sync-schedule:v1', 'akon-money:scan-reader:v1',
-                        'akon-money:add-button-style:v1')
+                        'akon-money:add-button-style:v1',
+                        'akon-money:scan-progress-detail:v1', 'akon-money:scan-review-layout:v1')
       AND (s.id IS NULL
        OR json_extract(s.payload, '$.state.version') IS NOT a.version
        OR json_extract(s.payload, '$.state.value') IS NOT a.value

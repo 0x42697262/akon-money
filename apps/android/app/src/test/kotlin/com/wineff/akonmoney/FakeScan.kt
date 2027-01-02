@@ -15,10 +15,12 @@ import com.wineff.akonmoney.domain.model.ScanVat
 import com.wineff.akonmoney.domain.model.TagQuery
 import com.wineff.akonmoney.domain.model.TagSuggestion
 import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
+import com.wineff.akonmoney.domain.scan.ScanDetail
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanNotifications
 import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
 import com.wineff.akonmoney.domain.sync.ThirdPartyNotice
@@ -91,6 +93,14 @@ class FakeScanSettings : ScanSettingsRepository {
 
     override suspend fun setReader(reader: ScanReader) {
         state.value = state.value.copy(reader = reader)
+    }
+
+    override suspend fun setDetail(detail: ScanDetail) {
+        state.value = state.value.copy(detail = detail)
+    }
+
+    override suspend fun setLayout(layout: ScanReviewLayout) {
+        state.value = state.value.copy(layout = layout)
     }
 
     override fun modelCatalog(): List<ModelCatalogEntry> = emptyList()

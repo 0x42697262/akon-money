@@ -19,6 +19,21 @@
     <string name="crop_retake">Retake</string>
     <string name="crop_choose_again">Choose another</string>
     <string name="crop_use">Use photo</string>
+    <string name="crop_next">Next photo</string>
+    <string name="capture_lost_title">Some photos weren’t kept</string>
+    <plurals name="capture_lost_text">
+        <item quantity="one">Akon Money was closed while you added photos. The photo you had already added is gone; add it again if you need it.</item>
+        <item quantity="other">Akon Money was closed while you added photos. The %1$d photos you had already added are gone; add them again if you need them.</item>
+    </plurals>
+    <string name="capture_lost_ok">OK</string>
+    <string name="crop_done">Done</string>
+    <string name="crop_take_another">Take another</string>
+    <string name="crop_position">Photo %1$d of %2$d</string>
+    <string name="crop_photo_number">Photo %1$d</string>
+    <plurals name="camera_done">
+        <item quantity="one">Done · %1$d photo</item>
+        <item quantity="other">Done · %1$d photos</item>
+    </plurals>
     <string name="crop_handle">Corner %1$d</string>
     <string name="crop_handle_left">Move left</string>
     <string name="crop_handle_right">Move right</string>
@@ -32,6 +47,78 @@
     <string name="processing_info">Notes come as printed and tags from your past expenses.</string>
     <string name="processing_background">Keep using the app, we’ll notify you</string>
     <string name="processing_canceled">Canceled. The photo is deleted.</string>
+    <plurals name="processing_headline_several">
+        <item quantity="one">Reading %1$d photo</item>
+        <item quantity="other">Reading %1$d photos</item>
+    </plurals>
+    <string name="processing_done">Done reading</string>
+    <string name="processing_wait">Please wait…</string>
+    <string name="processing_read_of">%1$d of %2$d photos read</string>
+    <string name="processing_photo_of">Photo %1$d of %2$d · about %3$d s left</string>
+    <string name="processing_photo_of_no_time">Photo %1$d of %2$d</string>
+    <string name="processing_read_count">%1$d read</string>
+    <string name="processing_failed_count">%1$d couldn’t be read</string>
+    <plurals name="processing_expense_count">
+        <item quantity="one">%1$d expense</item>
+        <item quantity="other">%1$d expenses</item>
+    </plurals>
+    <string name="processing_photo">Photo %1$d</string>
+    <string name="processing_photo_reading">Reading…</string>
+    <string name="processing_photo_waiting">Waiting</string>
+    <plurals name="processing_photo_done">
+        <item quantity="one">✓ %1$d expense</item>
+        <item quantity="other">✓ %1$d expenses</item>
+    </plurals>
+    <string name="processing_photo_blurry">✕ Couldn’t read it: too blurry</string>
+    <string name="processing_photo_no_rows">✕ Couldn’t read it: no expenses found</string>
+    <string name="processing_photo_failed">✕ Couldn’t read it</string>
+    <string name="processing_label_transfer">Transfer · %1$s</string>
+    <string name="processing_label_payment">Payment · %1$s</string>
+    <string name="processing_label_transfer_alone">Transfer</string>
+    <string name="processing_label_payment_alone">Payment</string>
+    <string name="processing_step_preparing">Preparing the photo</string>
+    <string name="processing_step_finding">Finding text</string>
+    <plurals name="processing_step_found_lines">
+        <item quantity="one">Finding text · %1$d line</item>
+        <item quantity="other">Finding text · %1$d lines</item>
+    </plurals>
+    <string name="processing_step_understanding">Understanding rows</string>
+    <string name="processing_step_matching">Matching your tags</string>
+    <string name="processing_photo_seconds_left">About %1$d s left for this photo</string>
+    <plurals name="processing_photo_read_in">
+        <item quantity="one">Read in %1$s s · %2$d line</item>
+        <item quantity="other">Read in %1$s s · %2$d lines</item>
+    </plurals>
+    <plurals name="processing_photo_read_in_tags">
+        <item quantity="one">Read in %1$s s · %2$d line · tags from your history</item>
+        <item quantity="other">Read in %1$s s · %2$d lines · tags from your history</item>
+    </plurals>
+    <string name="processing_tech_blurry">detect %1$s s · %2$d lines · median conf %3$s &lt; %4$s (blurry)</string>
+    <string name="processing_tech_size_model">%1$d×%2$d → %3$d px · %4$s · %5$d threads</string>
+    <string name="processing_tech_times">prep %1$s s · detect %2$s s · recognize %3$s s · parse %4$s s · tags %5$s s</string>
+    <string name="processing_tech_times_reading">prep %1$s s · detect %2$s s · recognize %3$s s</string>
+    <string name="processing_tech_size">%1$d×%2$d → %3$d px · %4$d lines · mean conf %5$s</string>
+    <string name="processing_tech_model">%1$s · %2$d threads · CPU</string>
+    <string name="processing_tech_failed">%1$d lines · mean conf %2$s</string>
+    <string name="processing_model_small">PP-OCRv6 small</string>
+    <string name="processing_model_tiny">PP-OCRv6 tiny</string>
+    <string name="processing_tech_unknown">…</string>
+    <plurals name="processing_review">
+        <item quantity="one">Review %1$d expense</item>
+        <item quantity="other">Review %1$d expenses</item>
+    </plurals>
+    <string name="processing_review_photos">Review the photos</string>
+    <plurals name="processing_hint">
+        <item quantity="one">The photo is read on this phone and never kept.</item>
+        <item quantity="other">Photos are read on this phone and never kept.</item>
+    </plurals>
+    <string name="processing_remove_photo">Remove photo %1$d</string>
+    <string name="processing_photo_removed">Photo %1$d removed</string>
+    <string name="processing_undo">Undo</string>
+    <string name="processing_lost_title">The reading stopped</string>
+    <string name="processing_lost_text">Akon Money was closed while it read your photos. Nothing was saved and no photo was kept. Scan them again.</string>
+    <string name="processing_lost_close">Close</string>
+    <string name="processing_thumbnail">Photo %1$d</string>
     <string name="processing_in_background">Reading in the background. You’ll get a notification.</string>
     <string name="error_blurry_title">Too blurry to read</string>
     <string name="error_blurry_text">Hold the phone steady, use more light, and keep the paper flat.</string>
@@ -71,6 +158,10 @@
     <plurals name="review_duplicates">
         <item quantity="one">%d row looks already added.</item>
         <item quantity="other">%d rows look already added.</item>
+    </plurals>
+    <plurals name="review_duplicates_batch">
+        <item quantity="one">%d row is also on another photo.</item>
+        <item quantity="other">%d rows are also on another photo.</item>
     </plurals>
     <string name="review_skip_all">Skip all duplicates</string>
     <string name="review_problem_unreadable">Parts of the photo were hard to read. Check every amount.</string>
@@ -138,6 +229,8 @@
     <string name="review_duplicate">Looks like “%1$s %2$s, %3$s” you already added.</string>
     <string name="review_duplicate_skipped">Skipped: looks like “%1$s %2$s, %3$s” you already added.</string>
     <string name="review_duplicate_no_note">an expense</string>
+    <string name="review_duplicate_batch">Looks like the same expense as on photo %1$d.</string>
+    <string name="review_duplicate_batch_skipped">Skipped: the same expense is on photo %1$d.</string>
     <string name="review_skip">Skip</string>
     <string name="review_keep_both">Keep both</string>
     <plurals name="review_not_used">
@@ -201,6 +294,42 @@
     </plurals>
     <string name="review_tags_empty">No tags yet. Create tags in Settings → Tags. Rows can be saved without a tag.</string>
     <string name="review_undo">Undo</string>
+    <plurals name="review_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <string name="review_batch_header">%1$s · %2$s</string>
+    <plurals name="review_save_from">
+        <item quantity="one">Save %1$d expense from %2$s</item>
+        <item quantity="other">Save %1$d expenses from %2$s</item>
+    </plurals>
+    <string name="review_photo_title">Photo %1$d · %2$s</string>
+    <string name="review_photo_title_alone">Photo %1$d</string>
+    <plurals name="review_photo_rows">
+        <item quantity="one">%1$d expense</item>
+        <item quantity="other">%1$d expenses</item>
+    </plurals>
+    <string name="review_photo_note">＋ note for every row</string>
+    <string name="review_photo_failed_blurry">✕ Photo %1$d: couldn’t read it (too blurry)</string>
+    <string name="review_photo_failed_no_rows">✕ Photo %1$d: couldn’t read it (no expenses found)</string>
+    <string name="review_photo_failed">✕ Photo %1$d: couldn’t read it</string>
+    <string name="review_tab_failed_blurry">✕ Couldn’t read this photo (too blurry)</string>
+    <string name="review_tab_failed_no_rows">✕ Couldn’t read this photo (no expenses found)</string>
+    <string name="review_tab_failed">✕ Couldn’t read this photo</string>
+    <string name="review_photo_reading">Photo %1$d · reading again…</string>
+    <string name="review_photo_retry">Retry</string>
+    <string name="review_photo_retake">Retake</string>
+    <string name="review_photo_skip">Skip</string>
+    <string name="review_photo_menu">More for photo %1$d</string>
+    <string name="review_photo_remove">Remove this photo</string>
+    <string name="review_photo_set_date">Set one date for every row</string>
+    <string name="review_photo_fold">Fold photo %1$d</string>
+    <string name="review_photo_unfold">Unfold photo %1$d</string>
+    <string name="review_tab">Photo %1$d · %2$d</string>
+    <string name="review_tab_failed_label">✕ Photo %1$d</string>
+    <string name="review_tabs_hint">Swipe left or right for the other photos.</string>
+    <string name="review_photo_removed">Photo %1$d removed</string>
+    <string name="review_photo_gone">Photo %1$d is no longer on this phone. Retake it.</string>
     <string name="review_row_deleted">Row deleted</string>
     <string name="review_dates_set">Every row dated %1$s</string>
     <plurals name="review_duplicates_skipped">
@@ -218,6 +347,20 @@
     <string name="scanning_group_scanning">Scanning</string>
     <string name="scanning_suggest_tags">Suggest tags</string>
     <string name="scanning_suggest_tags_text">From your past expenses</string>
+    <string name="scanning_detail">Progress detail</string>
+    <string name="scanning_detail_minimal">Minimal</string>
+    <string name="scanning_detail_standard">Standard</string>
+    <string name="scanning_detail_detailed">Detailed</string>
+    <string name="scanning_detail_technical">Technical</string>
+    <string name="scanning_detail_minimal_text">Minimal: a bar and “Please wait…”</string>
+    <string name="scanning_detail_standard_text">Standard: a bar, the photo count and the time left</string>
+    <string name="scanning_detail_detailed_text">Detailed: each photo’s steps, counts and time left</string>
+    <string name="scanning_detail_technical_text">Technical: also timings, image size, model, threads and confidence. Nothing leaves the phone.</string>
+    <string name="scanning_layout">Review of several photos</string>
+    <string name="scanning_layout_sections">Sections per photo</string>
+    <string name="scanning_layout_tabs">Photo tabs</string>
+    <string name="scanning_layout_sections_text">Sections per photo: one list, each photo a card you can fold</string>
+    <string name="scanning_layout_tabs_text">Photo tabs: one tab per photo, swipe between them</string>
     <string name="scanning_group_reader">Reading</string>
     <string name="scanning_reader">Text reader</string>
     <string name="scanning_reader_automatic">Automatic</string>

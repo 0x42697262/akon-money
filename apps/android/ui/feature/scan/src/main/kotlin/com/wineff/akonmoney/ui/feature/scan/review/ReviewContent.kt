@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.wineff.akonmoney.domain.model.ScanLineReason
 import com.wineff.akonmoney.domain.model.ScanProblem
 import com.wineff.akonmoney.domain.preferences.SwipeDelete
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.ui.core.TestTags
 import com.wineff.akonmoney.ui.core.components.LoadingScreen
 import com.wineff.akonmoney.ui.core.components.LocalSwipeDelete
@@ -80,6 +81,7 @@ class ReviewActions(
     val onAddLine: (Int) -> Unit = {},
     val onShowUntagged: () -> Unit = {},
     val onSave: () -> Unit = {},
+    val photo: PhotoActions = PhotoActions(),
 )
 
 @Composable
@@ -90,6 +92,9 @@ fun ReviewContent(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
     notUsedOpen: Boolean = false,
+    scrollRequest: Int? = null,
+    onScrolled: () -> Unit = {},
+    initialPage: Int = 0,
 ) {
     Scaffold(
         modifier = modifier,
@@ -97,10 +102,16 @@ fun ReviewContent(
         bottomBar = { if (state.load == ReviewLoad.Content) SaveBar(state, actions) },
         snackbarHostState = snackbarHostState,
     ) { padding ->
-        if (state.load != ReviewLoad.Content) {
-            LoadingScreen(Modifier.padding(padding))
-        } else {
-            ReviewList(state, actions, listState, notUsedOpen, Modifier.padding(padding))
+        when {
+            state.load != ReviewLoad.Content -> LoadingScreen(Modifier.padding(padding))
+
+            state.several && state.layout == ScanReviewLayout.Tabs ->
+                ReviewTabs(state, actions, scrollRequest, onScrolled, Modifier.padding(padding), initialPage)
+
+            state.several ->
+                ReviewSections(state, actions, listState, scrollRequest, onScrolled, Modifier.padding(padding))
+
+            else -> ReviewList(state, actions, listState, notUsedOpen, Modifier.padding(padding))
         }
     }
 }
@@ -145,12 +156,13 @@ private fun ReviewTopBar(state: ReviewState, actions: ReviewActions) {
 }
 
 @Composable
-private fun ReviewList(
+internal fun ReviewList(
     state: ReviewState,
     actions: ReviewActions,
     listState: LazyListState,
     notUsedOpen: Boolean,
     modifier: Modifier,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     var showNotUsed by rememberSaveable { mutableStateOf(notUsedOpen) }
     LazyColumn(
@@ -180,6 +192,7 @@ private fun ReviewList(
                 NotUsedSection(state.notUsed, showNotUsed, { showNotUsed = !showNotUsed }, actions.onAddLine)
             }
         }
+        footer?.let { item(key = FOOTER_KEY) { it() } }
     }
 }
 
@@ -220,7 +233,7 @@ private fun HeaderCard(state: ReviewState, actions: ReviewActions) {
 }
 
 @Composable
-private fun SelectionBar(state: ReviewState, actions: ReviewActions) {
+internal fun SelectionBar(state: ReviewState, actions: ReviewActions) {
     Surface(
         shape = BannerShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -298,7 +311,7 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
         if (state.duplicateCount > 0) {
             Banner(
                 icon = ScanIcons.Warning,
-                text = pluralStringResource(R.plurals.review_duplicates, state.duplicateCount, state.duplicateCount),
+                text = duplicateSummary(state),
                 warm = true,
                 action = stringResource(R.string.review_skip_all),
                 onAction = actions.onSkipAll,
@@ -309,6 +322,16 @@ private fun Banners(state: ReviewState, actions: ReviewActions) {
             Banner(ScanIcons.Warning, stringResource(problemText(problem)), warm = true)
         }
     }
+}
+
+@Composable
+internal fun duplicateSummary(state: ReviewState): String {
+    val batch = state.batchDuplicateCount
+    val saved = state.duplicateCount - batch
+    return listOfNotNull(
+        saved.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.review_duplicates, it, it) },
+        batch.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.review_duplicates_batch, it, it) },
+    ).joinToString(SENTENCE_SPACE)
 }
 
 @Composable
@@ -345,7 +368,7 @@ internal fun Banner(
     }
 }
 
-private fun problemText(problem: ScanProblem): Int = when (problem) {
+internal fun problemText(problem: ScanProblem): Int = when (problem) {
     ScanProblem.Unreadable -> R.string.review_problem_unreadable
     ScanProblem.SeveralReceipts -> R.string.review_problem_several
     ScanProblem.AmbiguousSigns -> R.string.review_problem_signs
@@ -391,7 +414,7 @@ private fun AddRowFooter(actions: ReviewActions) {
 }
 
 @Composable
-private fun NotUsedSection(lines: List<NotUsedLine>, open: Boolean, onToggle: () -> Unit, onAdd: (Int) -> Unit) {
+internal fun NotUsedSection(lines: List<NotUsedLine>, open: Boolean, onToggle: () -> Unit, onAdd: (Int) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
         Row(
             modifier =
@@ -498,7 +521,11 @@ private fun SaveBar(state: ReviewState, actions: ReviewActions) {
             ) {
                 Text(
                     text =
-                    if (state.severalCurrencies) {
+                    if (state.several) {
+                        val photos =
+                            pluralStringResource(R.plurals.review_photo_count, state.savingPhotos, state.savingPhotos)
+                        pluralStringResource(R.plurals.review_save_from, state.savedCount, state.savedCount, photos)
+                    } else if (state.severalCurrencies) {
                         pluralStringResource(R.plurals.review_save_rows, state.savedCount, state.savedCount)
                     } else {
                         pluralStringResource(R.plurals.review_save, state.savedCount, state.savedCount, state.sumText)
@@ -515,6 +542,8 @@ private const val SELECTION_KEY = "selection"
 private const val EMPTY_KEY = "empty"
 private const val ADD_KEY = "add"
 private const val NOT_USED_KEY = "not-used"
+private const val FOOTER_KEY = "footer"
 internal const val NOTE_DOT = " · "
+private const val SENTENCE_SPACE = " "
 internal const val LEADING_ITEMS = 2
 internal const val WARM_ALPHA = 0.12f

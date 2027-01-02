@@ -185,9 +185,11 @@ class AppViewModelFactory(private val container: AppContainer, private val clock
                     container.scanImages,
                     container.scanSession,
                     cameraAllowed(checkNotNull(extras[APPLICATION_KEY])),
+                    (route as? Route.ScanCapture)?.target,
                 )
             },
-            ProcessingViewModel::class.java to { _, _ -> ProcessingViewModel(container.scanSession, clock) },
+            ProcessingViewModel::class.java to
+                { _, _ -> ProcessingViewModel(container.scanSession, clock, container.scanSettings) },
             ReviewViewModel::class.java to { extras, _ ->
                 ReviewViewModel(
                     extras.createSavedStateHandle(),

@@ -78,10 +78,24 @@ internal class AndroidScanImages(
         reader: ScanReader,
         onProgress: (Float) -> Unit,
     ): OcrPage = io {
+        val started = now()
         val orientation = open(source).use(::orientationOf)
+        val bounds = open(source).use(::boundsOf)
         val working = open(source).use { workingImage(it, crop, orientation) }
-        reading { this.reader.read(working, variantOf(reader), onProgress) }
+        val prepared = now()
+        val page = reading { this.reader.read(working, variantOf(reader), onProgress) }
+        val stats =
+            page.stats?.copy(
+                sourceWidth = bounds.outWidth,
+                sourceHeight = bounds.outHeight,
+                prepMillis =
+                prepared - started,
+            )
+        page.copy(stats = stats)
     }
+
+    private fun boundsOf(input: InputStream): BitmapFactory.Options =
+        BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeStream(input, null, it) }
 
     override suspend fun readSample(reader: ScanReader, onProgress: (Float) -> Unit): OcrPage = io {
         val working = appContext.assets.open(SAMPLE).use { workingImage(it, ScanCrop.Full, Orientation.UPRIGHT) }

@@ -105,7 +105,7 @@ sealed interface Route : Serializable {
 
     data object ScanReview : Route
 
-    data class ScanCapture(val source: ScanSource) : Route
+    data class ScanCapture(val source: ScanSource, val target: String? = null) : Route
 
     data class AddExpense(val seed: ExpenseSeed = ExpenseSeed(), val target: DraftTarget? = null) : Route
 

@@ -9,6 +9,7 @@ import com.wineff.akonmoney.domain.model.OcrPage
 import com.wineff.akonmoney.domain.model.RateOrigin
 import com.wineff.akonmoney.domain.model.RateResolution
 import com.wineff.akonmoney.domain.model.ScanAmount
+import com.wineff.akonmoney.domain.model.ScanBatchDuplicate
 import com.wineff.akonmoney.domain.model.ScanCrop
 import com.wineff.akonmoney.domain.model.ScanCurrencySum
 import com.wineff.akonmoney.domain.model.ScanDuplicate
@@ -34,10 +35,12 @@ import com.wineff.akonmoney.domain.repository.CurrencyRepository
 import com.wineff.akonmoney.domain.repository.PreferencesRepository
 import com.wineff.akonmoney.domain.repository.TagRepository
 import com.wineff.akonmoney.domain.scan.ModelCatalogEntry
+import com.wineff.akonmoney.domain.scan.ScanDetail
 import com.wineff.akonmoney.domain.scan.ScanImages
 import com.wineff.akonmoney.domain.scan.ScanNotifications
 import com.wineff.akonmoney.domain.scan.ScanReader
 import com.wineff.akonmoney.domain.scan.ScanRepository
+import com.wineff.akonmoney.domain.scan.ScanReviewLayout
 import com.wineff.akonmoney.domain.scan.ScanSession
 import com.wineff.akonmoney.domain.scan.ScanSettings
 import com.wineff.akonmoney.domain.scan.ScanSettingsRepository
@@ -139,6 +142,20 @@ class FakeScans(var parse: ScanParse = receipt()) : ScanRepository {
         return queries.map { query -> suggestions[query.note].orEmpty() }
     }
 
+    override suspend fun batchDuplicates(
+        queries: List<ScanDuplicateQuery>,
+        photos: List<Int>,
+        candidates: List<Boolean>,
+    ): List<ScanBatchDuplicate> = queries.indices.mapNotNull { index ->
+        val query = queries[index]
+        val earlier =
+            queries.indices.lastOrNull { other ->
+                candidates[other] && photos[other] < photos[index] &&
+                    queries[other].amountMinor == query.amountMinor && queries[other].note == query.note
+            }
+        earlier?.let { ScanBatchDuplicate(index, ScanDuplicateMatch.Likely, it) }
+    }
+
     override suspend fun duplicates(queries: List<ScanDuplicateQuery>): List<ScanDuplicate> =
         queries.mapIndexedNotNull { index, query ->
             duplicateNotes[query.note]?.let { ScanDuplicate(index, ScanDuplicateMatch.Likely, it) }
@@ -227,6 +244,14 @@ class FakeSettings(initial: ScanSettings = ScanSettings()) : ScanSettingsReposit
 
     override suspend fun setReader(reader: ScanReader) {
         state.value = state.value.copy(reader = reader)
+    }
+
+    override suspend fun setDetail(detail: ScanDetail) {
+        state.value = state.value.copy(detail = detail)
+    }
+
+    override suspend fun setLayout(layout: ScanReviewLayout) {
+        state.value = state.value.copy(layout = layout)
     }
 
     override fun modelCatalog(): List<ModelCatalogEntry> = emptyList()

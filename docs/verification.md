@@ -309,6 +309,59 @@ and only a release or preview build is shrunk by R8, which crashed every read in
 - [ ] After a scan, the app's cache has no photo left (`Settings → Apps → Akon Money → Storage`:
   the cache does not grow per scan).
 
+## Scan several photos (0.14.0, ADR 0037)
+
+- [ ] **Scan → Choose from gallery**: the system picker allows several photos; pick 12: only 10
+  are kept. Each opens the crop in turn: "Photo 1 of 10", **Next photo**, the last one **Done**. While
+  photo 2 is cropped, photo 1 is already read (the Reading screen shows it done right away).
+- [ ] **Scan → Take a photo**: the crop offers **＋ Take another** and **Done**. Take another: the
+  viewfinder again, with **Done · 1 photo** at the top and no gallery button; three photos, then
+  **Done**: "Reading 3 photos". Back (✕) at the viewfinder after two photos: the two are read.
+- [ ] Reading with Settings → Scanning → **Progress detail** at each level (compare with
+  `ui/feature/scan/src/test/screenshots/reading-*.png`): **Minimal** a bar and "Please wait…";
+  **Standard** "Photo 2 of 4 · about N s left" and one line per photo; **Detailed** (the default) the
+  current photo's steps (Preparing the photo, Finding text · N lines, Understanding rows, Matching
+  your tags) and "About N s left for this photo", finished photos "✓ 2 expenses · <store>" and "Read
+  in 2.1 s · 38 lines · tags from your history"; **Technical** also the grey box (prep, detect,
+  recognize, parse and tags seconds; "1600×2400 → 736 px · 38 lines · mean conf 0.94"; "PP-OCRv6
+  small · 4 threads · CPU"; for the photo being read "1080×2400 → 736 px · PP-OCRv6 small · 4
+  threads"; for a blurry photo "detect 0.7 s · 3 lines · median conf 0.41 < 0.50 (blurry)").
+  TalkBack reads "Photo 3" once per photo, not again for its thumbnail.
+  The seconds left shrink as photos finish. Nothing of this appears in Settings → Debug log.
+- [ ] ✕ on a waiting photo: it disappears, "Photo 3 removed" with **Undo**; Undo brings it back and
+  it is read. The photo being read has no ✕. Removing the only photo left cancels the scan.
+- [ ] **Keep using the app** with 4 photos: Home; one notification (or snackbar) when the last one
+  is read, with the rows of all photos; tapping it opens Review.
+- [ ] Done reading: "3 read · 1 couldn't be read · 5 expenses" and **Review 5 expenses**.
+- [ ] Review, **Sections per photo** (the default): "4 photos · 5 expenses · ₱…", one card per
+  photo (thumbnail, "Photo 1 · <store>", date, count, "＋ note for every row"), the chevron folds a
+  card, ⋮ → **Set one date for every row** changes only that photo, ⋮ → **Remove this photo** with
+  **Undo**. The blurry photo is a red card: **Retry** reads it again, **Retake** opens the camera
+  (or the gallery for a gallery photo) and the new photo replaces the card, **Skip** drops it.
+- [ ] Settings → Scanning → **Review of several photos → Photo tabs**: a tab strip ("Photo 1 · 2",
+  "✕ Photo 3"), swipe between photos, each looks like a single review; ⋮ on the selected tab removes
+  that photo. Remove every photo: the review closes.
+- [ ] Each photo keeps its own date and note for every row in the saved expenses; duplicates, tag
+  suggestions, a row's currency menu, **+ Add row** (the row joins that photo) and the editor work
+  per row. **Save 5 expenses from 3 photos** saves them at once; **Undo** on Home removes all five.
+- [ ] Rotate the phone or come back from the background on a review of several photos: the cards,
+  notes, folds and failed cards are kept; the thumbnails show their numbers after the app was
+  killed. On the emulator, put the app in the background while reading and run
+  `adb shell am kill com.wineff.akonmoney.next`, then reopen it: "The reading stopped", nothing saved.
+- [ ] Two photos of the same receipt in one batch: every row of photo 2 says "Looks like the same
+  expense as on photo 1" with **Skip** / **Keep both**; **Skip all** then saves only photo 1's rows.
+- [ ] Remove photo 1 of three (⋮), then **Retry** photo 3: every row opens its own expense in the
+  editor and a change lands only on that row; the list scrolls without a crash in both layouts.
+- [ ] Remove photo 2 while reading: the review shows "Photo 1" and "Photo 3".
+- [ ] On the emulator, pick 3 photos, crop the first, then `adb shell am kill com.wineff.akonmoney.next`
+  while the app is in the background and reopen it: "Some photos weren't kept" names the photo
+  already added; the other two continue as "Photo 1 of 2".
+- [ ] A single blurry camera photo: after the failure screen the app's cache holds no photo. In a
+  batch, **Skip** a blurry photo and let the Undo snackbar time out: its file is gone.
+- [ ] After saving or discarding, the app's cache has no photo left.
+- [ ] Two phones signed in: changing **Progress detail** or **Review of several photos** on one
+  leaves the other's choice.
+
 ## Multi-select (History)
 
 - [ ] Long-press a row: selection mode, bottom bar hides, title "1 selected · <total>". Tap more rows.
@@ -688,7 +741,7 @@ InstaPay). Names are made up.
   signed-in device the preset appears after a sync.
 - [ ] **Save N rows · size** saves `akon-money-<today>.csv` → "CSV exported · <size>"; the file
   matches the preview and the count.
-- [ ] **Share** opens the Android share sheet with `akon-money-<today>.csv` (e.g. to Drive or
+- [ ] The share icon (left of Save, 48 dp; TalkBack reads "Share") opens the Android share sheet with `akon-money-<today>.csv` (e.g. to Drive or
   email); the receiving app can read it. Share again: only the newest file stays in the app cache
   (`adb shell run-as com.wineff.akonmoney.next ls cache/csv-share` lists one file). Force-stop and
   reopen the app: the folder is empty.

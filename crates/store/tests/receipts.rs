@@ -6,7 +6,7 @@
 mod support;
 
 use rusqlite::Connection;
-use store::models::{DuplicateMatch, DuplicateQuery, NewExpense};
+use store::models::{BatchDuplicate, DuplicateMatch, DuplicateQuery, NewExpense};
 use store::read::receipt_matches;
 use store::write::expenses;
 use support::{assert_register_matches_tables, count, mem, now, outbox_len, sign_up, DEVICE_A, MANILA};
@@ -42,6 +42,62 @@ fn from_store(amount_minor: u64, spent_at: &str, store: &str, note: &str) -> Dup
 
 fn flagged(found: &[store::models::Duplicate]) -> Vec<(usize, i64, DuplicateMatch)> {
     found.iter().map(|duplicate| (duplicate.row_index, duplicate.expense.id, duplicate.matched)).collect()
+}
+
+fn in_batch(rows: &[DuplicateQuery], photos: &[u32]) -> Vec<(usize, usize, DuplicateMatch)> {
+    in_batch_kept(rows, photos, &vec![true; rows.len()])
+}
+
+fn in_batch_kept(rows: &[DuplicateQuery], photos: &[u32], kept: &[bool]) -> Vec<(usize, usize, DuplicateMatch)> {
+    receipt_matches::within_batch(rows, photos, kept, "PHP", &manila())
+        .unwrap()
+        .iter()
+        .map(|BatchDuplicate { row_index, matched, earlier_row }| (*row_index, *earlier_row, *matched))
+        .collect()
+}
+
+#[test]
+fn a_row_like_one_of_an_earlier_photo_in_the_same_batch_is_flagged_by_the_same_rule() {
+    let rows = [
+        from_store(39_000, "2026-12-28", "Kusina Verde", "CHKN ADOBO"),
+        from_store(13_000, "2026-12-28", "Kusina Verde", "ICED TEA"),
+        from_store(39_000, "2026-12-28T19:42:00+08:00", "Kusina Verde", "CHKN ADOBO"),
+        query(13_000, "2026-12-29", ""),
+        query(39_000, "2026-12-28", "HALO-HALO"),
+        query(13_000, "2026-12-31", "ICED TEA"),
+        DuplicateQuery { currency_code: Some("USD".into()), ..query(39_000, "2026-12-28", "CHKN ADOBO") },
+        DuplicateQuery { currency_code: Some("PHP".into()), ..query(39_000, "2026-12-28", "CHKN ADOBO") },
+    ];
+    let photos = [0, 0, 1, 1, 2, 2, 2, 3];
+    assert_eq!(
+        in_batch(&rows, &photos),
+        [(2, 0, DuplicateMatch::Likely), (3, 1, DuplicateMatch::Possible), (7, 2, DuplicateMatch::Likely)]
+    );
+}
+
+#[test]
+fn only_an_earlier_row_that_will_be_saved_is_a_candidate() {
+    let adobo = || from_store(39_000, "2026-12-28", "Kusina Verde", "CHKN ADOBO");
+    let rows = [adobo(), adobo(), adobo()];
+    assert_eq!(
+        in_batch_kept(&rows, &[0, 1, 2], &[true, true, true]),
+        [(1, 0, DuplicateMatch::Likely), (2, 1, DuplicateMatch::Likely)]
+    );
+    assert_eq!(
+        in_batch_kept(&rows, &[0, 1, 2], &[true, false, true]),
+        [(1, 0, DuplicateMatch::Likely), (2, 0, DuplicateMatch::Likely)]
+    );
+    assert_eq!(in_batch_kept(&rows, &[0, 1, 2], &[false, true, true]), [(2, 1, DuplicateMatch::Likely)]);
+    assert!(in_batch_kept(&rows, &[0, 1, 2], &[false, false, true]).is_empty());
+    assert!(in_batch_kept(&rows[..2], &[0, 1], &[false]).is_empty(), "a row without a flag is never a candidate");
+}
+
+#[test]
+fn rows_of_the_same_photo_never_flag_each_other() {
+    let rows = [query(13_000, "2026-12-28", "ICED TEA"), query(13_000, "2026-12-28", "ICED TEA")];
+    assert!(in_batch(&rows, &[4, 4]).is_empty());
+    assert_eq!(in_batch(&rows, &[4, 5]), [(1, 0, DuplicateMatch::Likely)]);
+    assert_eq!(in_batch(&rows, &[5, 4]), [(0, 1, DuplicateMatch::Likely)], "the later photo's row is the flagged one");
 }
 
 #[test]
